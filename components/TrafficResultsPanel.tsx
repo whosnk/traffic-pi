@@ -6,6 +6,7 @@ import { startMitigation, mitigationStore, useMitigationTask } from "@/lib/mitig
 
 import type { TrafficResult } from "@/lib/traffic-results";
 import type { GeoScene } from "@/lib/geo-types";
+import { MeteringDetails } from "./MeteringDetails";
 import { SimtrendResult } from "./SimtrendResult";
 import type { SimtrendResult as SimtrendResultData } from "@/lib/simtrend-types";
 import type { IncidentDraftResult } from "@/lib/simtrend-draft";
@@ -23,12 +24,15 @@ function ResultData({ value }: { value: unknown }) {
 function MitigationResult({result,sessionId}:{result:TrafficResult;sessionId?:string}) {
   const data=result.data as Record<string,unknown>;
   const comparison=data.comparison as TrialComparison|undefined;
+  const demand=data.kind==="reroute" || data.kind==="departure_delay";
+  const metering=data.kind==="entrance_metering";
   return <div className="traffic-result-detail"><p>{String(data.message)}</p><p>目标道路 {String(data.roadId??"未提供")} · 仿真时刻 {String(data.simulationTime??"未提供")} 秒</p><p>{String(data.evidence??"未提供")}</p>
     {data.preset === true && <small>{String(data.sourceNote)}</small>}
-    {comparison && <><p>同一起点 · 每轮 {comparison.duration} 秒 · 原配时 → 新配时</p>{comparison.baseline.map(before=>{
+    {comparison && <><p>同一起点 · 每轮 {comparison.duration} 秒 · {demand || metering?"原状态 → 治理方案":"原配时 → 新配时"}</p>{comparison.baseline.map(before=>{
       const after=comparison.candidate.find(a=>a.roadId===before.roadId);
       return <p key={before.roadId}>道路 {before.roadId}<br/>平均排队：{before.meanQueue.toFixed(1)} → {after?.meanQueue.toFixed(1)??"未提供"} 辆<br/>等待：{before.waitingVehicleSeconds.toFixed(0)} → {after?.waitingVehicleSeconds.toFixed(0)??"未提供"} 车辆秒<br/>通过：{before.passedVehicles} → {after?.passedVehicles??"未提供"} 辆</p>;
-    })}<small>等待车辆秒由 5 秒间隔排队采样积分估计，范围限于该路口。</small></>}
+    })}<small>等待车辆秒由 5 秒间隔排队采样积分估计，范围限于本轮记录的进口方向及相关道路。</small>{demand && <table><thead><tr><th>受控车辆指标</th><th>原状态</th><th>治理方案</th></tr></thead><tbody>{([["reroutedVehicles","实际改道（辆）"],["postponedVehicles","实际延后（辆）"],["pendingVehicles","未释放（辆）"],["unfinishedTrips","未完成行程（辆）"],["cancelledTrips","其中引擎取消（辆）"],["extraDistanceMeters","额外路线距离（米）"],["departureWaitingVehicleSeconds","新增出发等待（车辆秒）"]] as const).map(([key,label])=><tr key={key}><td>{label}</td>{[comparison.baselineSamples,comparison.candidateSamples].map((samples,index)=><td key={index}>{samples.at(-1)?.demand?.[key]?.toFixed(1)??"未提供"}</td>)}</tr>)}</tbody></table>}</>}
+    {metering && comparison && <MeteringDetails comparison={comparison}/>}
     {sessionId && mitigationStore.get(sessionId)?.id===data.taskId && <button type="button" onClick={()=>mitigationStore.panel(sessionId,true)}>查看任务与方案</button>}
   </div>;
 }
@@ -50,9 +54,9 @@ export function TrafficResultsPanel({ results, expandedId, onSelect, onClose, on
   };
   return <aside className="traffic-results" aria-label="分析结果">
     <header><div><strong>分析结果</strong><small>{results.length} 项 · 当前页面临时保存</small></div><button type="button" onClick={onClose} aria-label="收起分析结果">收起</button></header>
-    <div className="traffic-result-tabs" role="group" aria-label="信控与历史结果"><button type="button" aria-pressed={tab==="current"} onClick={()=>{setTab("current");if(sessionId)mitigationStore.panel(sessionId,true);}}>当前治理</button><button type="button" aria-pressed={tab==="history"} onClick={()=>{setTab("history");if(sessionId)mitigationStore.panel(sessionId,false);}}>历史结果 · {results.length}</button></div>
+    <div className="traffic-result-tabs" role="group" aria-label="治理与历史结果"><button type="button" aria-pressed={tab==="current"} onClick={()=>{setTab("current");if(sessionId)mitigationStore.panel(sessionId,true);}}>当前治理</button><button type="button" aria-pressed={tab==="history"} onClick={()=>{setTab("history");if(sessionId)mitigationStore.panel(sessionId,false);}}>历史结果 · {results.length}</button></div>
     <div id="traffic-mitigation-host" className="traffic-mitigation-host" hidden={tab!=="current" || !current || !task?.panelOpen}/>
-    {tab==="current" && (!current || !task?.panelOpen) && <div className="traffic-results-empty"><strong>{current?"治理面板已收起":"暂无当前治理任务"}</strong><p>从拥堵道路开始真实溯源，信号、配时和两轮验证将在这里展示。</p>{current && <button type="button" onClick={()=>sessionId&&mitigationStore.panel(sessionId,true)}>打开当前治理</button>}</div>}
+    {tab==="current" && (!current || !task?.panelOpen) && <div className="traffic-results-empty"><strong>{current?"治理面板已收起":"暂无当前治理任务"}</strong><p>从拥堵道路开始真实溯源，可用治理方案、执行记录和两轮验证将在这里展示。</p>{current && <button type="button" onClick={()=>sessionId&&mitigationStore.panel(sessionId,true)}>打开当前治理</button>}</div>}
     {error && <p role="alert">{error}</p>}
     <div className="traffic-results-list" hidden={tab!=="history"}>
       {!results.length && <div className="traffic-results-empty"><span aria-hidden="true">▤</span><strong>暂无分析结果</strong><p>Agent 返回地图图层、交通指标或方案对比后，会显示在这里。</p><small>切换会话分别保留，刷新后清空。</small></div>}
@@ -64,7 +68,7 @@ export function TrafficResultsPanel({ results, expandedId, onSelect, onClose, on
         <code>来源：{result.toolName}</code>
         {expandedId === result.id && result.type === "simtrend" && <SimtrendResult result={result.data as SimtrendResultData} />}
         {expandedId === result.id && result.type === "simtrend_draft" && <div className="traffic-result-detail"><p>{(result.data as IncidentDraftResult).message}</p><p>草案生成时未运行仿真。当前参数与修改请查看中间“创建仿真任务”面板。</p></div>}
-        {expandedId===result.id && ["analyze_congestion_cause","evaluate_signal_plan","finalize_signal_trial"].includes(result.type) && <MitigationResult result={result} sessionId={sessionId}/>}
+        {expandedId===result.id && ["analyze_congestion_cause","evaluate_signal_plan","finalize_signal_trial","evaluate_mitigation_plan","finalize_mitigation_trial"].includes(result.type) && <MitigationResult result={result} sessionId={sessionId}/>}
         {expandedId === result.id && result.type === "detect_congestion" && <div className="traffic-result-detail">
           <p>{String((result.data as Record<string, unknown>).message)}</p><p>场景：{String(((result.data as Record<string, unknown>).state as Record<string, unknown>)?.scene ?? "未提供")}<br />采集时间：{String((result.data as Record<string, unknown>).metricsCollectedAt ?? "未提供")}<br />仿真时间：{String(result.simulationTime ?? "未提供")}</p>
           {((result.data as Record<string, unknown>).roads as CongestedRoad[]).map((road, index) => <div key={road.roadId} className="traffic-congestion-road">
@@ -77,7 +81,7 @@ export function TrafficResultsPanel({ results, expandedId, onSelect, onClose, on
           </div>)}
           <small>{String((result.data as Record<string, unknown>).rule)} {String((result.data as Record<string, unknown>).samplingNote)}</small>
         </div>}
-        {expandedId === result.id && !["analyze_congestion_cause","evaluate_signal_plan","finalize_signal_trial"].includes(result.type) && result.type !== "simtrend" && result.type !== "simtrend_draft" && result.type !== "detect_congestion" && <div className="traffic-result-detail">
+        {expandedId === result.id && !["analyze_congestion_cause","evaluate_signal_plan","finalize_signal_trial","evaluate_mitigation_plan","finalize_mitigation_trial"].includes(result.type) && result.type !== "simtrend" && result.type !== "simtrend_draft" && result.type !== "detect_congestion" && <div className="traffic-result-detail">
           {result.type === "publish_geo_scene" ? <><p>revision {(result.data as GeoScene).revision} · {(result.data as GeoScene).sources.reduce((sum, source) => sum + source.data.features.length, 0)} 个要素</p><p>{(result.data as GeoScene).layers.map(layer => layer.title ?? layer.id).join("、") || "暂无图层"}</p></> : <><p>仿真时间：{result.simulationTime == null ? "未提供" : String(result.simulationTime)}</p><ResultData value={result.data} /><small>字段与单位沿用工具返回值；未返回的值显示为“未提供”。</small></>}
         </div>}
       </article>)}

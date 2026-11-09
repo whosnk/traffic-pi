@@ -1003,6 +1003,9 @@ function isSubagentToolDetails(value: unknown): value is SubagentToolDetails {
 
 function trafficGovernanceStep(toolName: string) {
   if (!toolName.includes("mcp_traffic-demo_")) return null;
+  if (/analyze_congestion_cause/.test(toolName)) return "拥堵溯源与方案准备";
+  if (/evaluate_mitigation_plan|evaluate_signal_plan/.test(toolName)) return "原状态与治理方案验证";
+  if (/finalize_mitigation_trial|finalize_signal_trial/.test(toolName)) return "保留方案或恢复原状态";
   if (/get_simulation_state/.test(toolName)) return "1 · 读取仿真状态";
   if (/get_(road|intersection)_metrics|highlight_roads|focus_on_road/.test(toolName)) return "2 · 检测并定位拥堵";
   if (/get_signal_plan/.test(toolName)) return "3 · 分析拥堵原因";

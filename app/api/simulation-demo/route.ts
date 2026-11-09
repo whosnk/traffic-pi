@@ -88,12 +88,12 @@ export async function POST(request: Request) {
     "get_intersection_metrics", "focus_on_road", "highlight_roads", "clear_highlights",
     "run_until", "run_for", "get_signal_plan", "apply_signal_plan", "restore_signal_plan",
     "capture_metrics", "compare_metrics", "detect_congestion",
-    "analyze_congestion_cause", "evaluate_signal_plan", "finalize_signal_trial",
+    "analyze_congestion_cause", "evaluate_signal_plan", "finalize_signal_trial", "evaluate_mitigation_plan", "finalize_mitigation_trial",
   ];
   if (!actions.includes(body?.action)) return new Response("Unknown action", { status: 400 });
   if (body.params !== undefined && (!body.params || typeof body.params !== "object" || Array.isArray(body.params))) return new Response("Invalid params", { status: 400 });
-  const detection = ["detect_congestion", "analyze_congestion_cause", "evaluate_signal_plan", "finalize_signal_trial"].includes(body.action);
-  const executionTimeout = body.action === "start" ? 240000 : body.action === "evaluate_signal_plan" ? 1260000 : body.action === "analyze_congestion_cause" ? 600000 : detection ? 300000 : 60000;
+  const detection = ["detect_congestion", "analyze_congestion_cause", "evaluate_signal_plan", "finalize_signal_trial", "evaluate_mitigation_plan", "finalize_mitigation_trial"].includes(body.action);
+  const executionTimeout = body.action === "start" ? 240000 : ["evaluate_signal_plan", "evaluate_mitigation_plan"].includes(body.action) ? 1260000 : body.action === "analyze_congestion_cause" ? 600000 : detection ? 300000 : 60000;
   if (detection && (typeof body.sessionId !== "string" || !body.sessionId || typeof body.toolCallId !== "string" || !body.toolCallId)) return Response.json({ error: "缺少扩展注入的会话和工具调用标识，请重新加载交通 MCP。" }, { status: 400 });
   if (detection && (state.cancelled.has(`${body.sessionId}:${body.toolCallId}`) || (typeof body.params?.taskId === "string" && state.cancelled.has(`${body.sessionId}:${body.params.taskId}`)))) return Response.json({ error: "任务已中止，请重新分析。" }, { status: 409 });
   const viewers = [...state.viewers].filter(([, info]) => Date.now() - info.seen < viewerTtlMs && (!detection || info.sessionId === body.sessionId));

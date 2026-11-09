@@ -46,7 +46,7 @@ export function sceneIdentityMatches(scenario: AbstreetScenario, state: { map?: 
   return state.map === scenario.mapPath && state.scene === scenario.scene && state.randomSeed === 42;
 }
 export function scenarioActionReason(scenarioId: string, action: string) {
-  return scenarioId === highwayScenario.id && ["detect_congestion", "analyze_congestion_cause", "evaluate_signal_plan", "finalize_signal_trial", "get_signal_plan", "apply_signal_plan", "restore_signal_plan", "capture_metrics", "compare_metrics"].includes(action)
+  return scenarioId === highwayScenario.id && ["detect_congestion", "analyze_congestion_cause", "evaluate_signal_plan", "finalize_signal_trial", "evaluate_mitigation_plan", "finalize_mitigation_trial", "get_signal_plan", "apply_signal_plan", "restore_signal_plan", "capture_metrics", "compare_metrics"].includes(action)
     ? "典型高速演示仅支持基础播放、时间控制和地图交互；城市拥堵检测与信号配时验证请切换城市交通。" : "";
 }
 

@@ -2,9 +2,11 @@ import { useSyncExternalStore } from "react";
 import type { WorkflowTask } from "./traffic-workflow";
 import type { CongestionResult } from "./congestion-executor";
 import { abstreetRuntime } from "./abstreet-runtime";
-import { mitigationSteps, type MitigationContext, type Observation, type SignalCandidate, type SignalPlan, type TrialComparison } from "./mitigation";
+import { mitigationSteps, type MitigationContext, type Observation, type SignalCandidate, type SignalPlan, type TrialComparison, type MitigationKind, type DemandStatus, type MeteringEntry, type MeteringStatus } from "./mitigation";
 
 export type MitigationTask = WorkflowTask & {
+  kind?: MitigationKind; outcome?: "advice_only"; demandStatus?: DemandStatus | null; demandPreviewId?: string;
+  meteringEntries?: MeteringEntry[]; entryId?: string; meteringStatus?: MeteringStatus | null; meteringError?: string;
   context?: MitigationContext; candidates: SignalCandidate[]; evidence: string; observations: Observation[];
   selectedId?: string; decision?: "keep" | "restore"; comparison?: TrialComparison; round?: string;
   advancedSeconds?: number; targetRoadId?: number; panelOpen: boolean; approvalVersion: number;
@@ -43,7 +45,7 @@ export const mitigationStore = {
     if (seen.has(`${sessionId}:${id}`) || this.switchBlocked()) return false;
     seen.add(`${sessionId}:${id}`);
     const startedAt = Date.now();
-    tasks.set(sessionId, { sessionId, id, scenarioId: abstreetRuntime.get().scenarioId, runId: abstreetRuntime.get().runId, definition: { kind: "mitigation", title: "拥堵溯源与配时验证", steps: mitigationSteps }, status: "running", stage: 0, startedAt, stageTimes: {0: startedAt}, calls: [{id, name:toolName, kind:"mcp", startedAt}], message:"正在准备目标道路与仿真场景…", candidates:[], evidence:"", observations:[], panelOpen:false, approvalVersion:0 });
+    tasks.set(sessionId, { sessionId, id, scenarioId: abstreetRuntime.get().scenarioId, runId: abstreetRuntime.get().runId, definition: { kind: "mitigation", title: "拥堵溯源与治理验证", steps: mitigationSteps }, status: "running", stage: 0, startedAt, stageTimes: {0: startedAt}, calls: [{id, name:toolName, kind:"mcp", startedAt}], message:"正在准备目标道路与仿真场景…", candidates:[], evidence:"", observations:[], panelOpen:false, approvalVersion:0 });
     this.emit(); return true;
   },
   update(sessionId: string, id: string, patch: Partial<MitigationTask>) {
@@ -69,7 +71,7 @@ export const mitigationStore = {
     if (task.id !== id) return;
     if (status === "failed" && message.includes("恢复失败")) recovery.add(`${sessionId}:${id}`);
     const endedAt=Date.now();
-    this.update(sessionId,id,{status,message,endedAt,liveSignal:null,signalError:undefined,planApplied:status==="completed"?task.planApplied:false,previewStage:undefined,pauseRequested:false,observationPaused:false,roundDeadline:undefined,panelOpen:status!=="cancelled",calls:task.calls.map(c=>c.endedAt?c:{...c,endedAt,error:status==="completed"?undefined:message})});
+    this.update(sessionId,id,{status,message,endedAt,liveSignal:null,signalError:undefined,meteringStatus:status==="completed"?task.meteringStatus:null,meteringError:undefined,planApplied:status==="completed"?task.planApplied:false,previewStage:undefined,pauseRequested:false,observationPaused:false,roundDeadline:undefined,panelOpen:status!=="cancelled",calls:task.calls.map(c=>c.endedAt?c:{...c,endedAt,error:status==="completed"?undefined:message})});
   },
   cancel(sessionId: string, message = "任务已取消，正在恢复本轮开始状态…") {
     const task = this.get(sessionId); if (!task || !["running","awaiting_selection","awaiting_decision"].includes(task.status)) return;

@@ -1458,7 +1458,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     if (!sid) return;
     detectionAbortedRunRef.current = promptRunIdRef.current;
     congestionStore.cancel(sid, "Agent 已停止，检测已中止。");
-    mitigationStore.cancel(sid,"Agent 已停止，配时任务已中止并恢复。");
+    mitigationStore.cancel(sid,"Agent 已停止，治理任务已中止，正在恢复本轮开始状态。");
     if (bashRunningRef.current) {
       try {
         await sendAgentCommand(sid, { type: "abort_bash" });

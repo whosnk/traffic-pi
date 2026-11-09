@@ -137,9 +137,9 @@ try {
   await dialog.getByRole("button",{name:"选择「小幅调整」并验证",exact:true}).click();
   await page.waitForTimeout(150);
   const grant=JSON.parse(lastPrompt.slice(lastPrompt.indexOf('{'),lastPrompt.lastIndexOf('}')+1));
-  assert.match(lastPrompt,/evaluate_signal_plan/);assert.equal(grant.taskId,"mitigation-first");
+  assert.match(lastPrompt,/evaluate_mitigation_plan/);assert.equal(grant.taskId,"mitigation-first");
   await firstFrame.evaluate(()=>{window.stepDelay=70;});
-  const evaluation = run("evaluate_signal_plan","mitigation-evaluate",grant);
+  const evaluation = run("evaluate_mitigation_plan","mitigation-evaluate",grant);
   await dialog.getByRole("button",{name:"暂停观察",exact:true}).click();
   await workflow.getByRole("status").filter({hasText:/已暂停观察/}).waitFor();
   const frozenTime=await firstFrame.evaluate(()=>window.state.simulationTime);
@@ -172,7 +172,7 @@ try {
   await dialog.getByRole("button",{name:"恢复原配时",exact:true}).click();
   await page.waitForTimeout(150);
   const decision=JSON.parse(lastPrompt.slice(lastPrompt.indexOf('{'),lastPrompt.lastIndexOf('}')+1));
-  await run("finalize_signal_trial","mitigation-final",decision);
+  await run("finalize_mitigation_trial","mitigation-final",decision);
   await workflow.getByRole("status").filter({hasText:"已恢复原配时与基准轮结束状态"}).waitFor();
   const frame=page.frames().find(f=>f.url().includes("abstreet.html"));
   assert.equal(await frame.evaluate(()=>window.state.signal.stages[0].durationSeconds),30);
@@ -212,7 +212,7 @@ try {
   assert.match(retargetMessage,/presetScenario:false/);
   const retargeted=await run("analyze_congestion_cause","retarget-new",{roadId:8});
   assert.equal(retargeted.structuredContent.result.preset,undefined);
-  await workflow.getByRole("button",{name:"查看方案",exact:true}).click();
+  await workflow.getByRole("button",{name:"查看诊断",exact:true}).click();
   await dialog.getByText(/承接拥堵检测/).waitFor();
   if (await dialog.getByRole("button",{name:"取消任务并恢复",exact:true}).count()) await dialog.getByRole("button",{name:"取消任务并恢复",exact:true}).click();
   await dialog.press("Escape");
@@ -225,7 +225,14 @@ try {
   assert.equal(await page.getByRole("button",{name:"拥堵治理推演",exact:true}).count(),0);
   await frame.evaluate(()=>{window.state.approaches[0].queueVehicles=99;});
   await run("analyze_congestion_cause","mitigation-explicit-real",{roadId:7});
-  await workflow.getByRole("button",{name:"查看方案",exact:true}).click();
+  await workflow.getByText(/^诊断结束/).waitFor();
+  assert.equal(await workflow.getByRole("button",{name:"查看方案",exact:true}).count(),0);
+  await workflow.getByRole("button",{name:"查看诊断",exact:true}).click();
+  await dialog.getByRole("region",{name:"诊断建议",exact:true}).getByText(/没有信号控制/).waitFor();
+  assert.equal(await dialog.getByRole("region",{name:"实时信号状态",exact:true}).count(),0);
+  assert.equal(await dialog.getByRole("button",{name:/并验证$/}).count(),0);
+  assert.equal(await workflow.locator('li[title*="未执行"]').count(),4);
+  await page.screenshot({path:".next/signal-visual/no-signal-diagnosis.png"});
   await dialog.getByText("真实 A/B Street 验证 · 本地合成交通", {exact:true}).waitFor();
   assert.equal(await dialog.getByText("预设参数推演 · 非真实验证", {exact:true}).count(), 0);
   await dialog.press("Escape");

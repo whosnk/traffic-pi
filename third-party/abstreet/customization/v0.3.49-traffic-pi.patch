@@ -1,3 +1,15 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index a35448e..91e3694 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -4645,6 +4645,7 @@ dependencies = [
+  "rand_distr",
+  "rand_xorshift",
+  "serde",
++ "serde_json",
+  "structopt",
+  "synthpop",
+ ]
 diff --git a/abstio/src/io_web.rs b/abstio/src/io_web.rs
 index 3cc7fa1..f7f9c42 100644
 --- a/abstio/src/io_web.rs
@@ -234,64 +246,247 @@ index 9131302..4a2d7cc 100644
 +        self.recreate_panel(ctx, app);
 +    }
  }
-diff --git a/importer/src/lib.rs b/importer/src/lib.rs
-index db07fc6..b69d2c5 100644
---- a/importer/src/lib.rs
-+++ b/importer/src/lib.rs
-@@ -58,7 +58,7 @@ pub async fn oneshot(
-     let name = abstutil::basename(&osm_path);
-     let raw = convert_osm::convert(
-         osm_path,
--        MapName::new("zz", "oneshot", &name),
-+        MapName::new("cn", "chongqing", &name),
-         clip,
-         options,
-         &mut timer,
-diff --git a/map_gui/src/load.rs b/map_gui/src/load.rs
-index fd892c5..ad0b803 100644
---- a/map_gui/src/load.rs
-+++ b/map_gui/src/load.rs
-@@ -31,7 +31,7 @@ impl MapLoader {
-     ) -> Box<dyn State<A>> {
-         // TODO Generalize this more, maybe with some kind of country code -> font config
-         if let Some(extra_font) = match name.city.country.as_ref() {
--            "hk" | "jp" | "tw" => Some("NotoSerifCJKtc-Regular.otf"),
-+            "cn" | "hk" | "jp" | "tw" => Some("NotoSerifCJKtc-Regular.otf"),
-             "il" => Some("NotoSansHebrew-Regular.ttf"),
-             "ir" | "ly" => Some("NotoSansArabic-Regular.ttf"),
-             "kr" => Some("NotoSansKR-Regular.ttf"),
-diff --git a/widgetry/src/lib.rs b/widgetry/src/lib.rs
-index 368b636..75d6f39 100644
---- a/widgetry/src/lib.rs
-+++ b/widgetry/src/lib.rs
-@@ -100,6 +100,7 @@ mod screen_geom;
- mod style;
- mod svg;
- mod text;
-+mod zh_cn;
- pub mod tools;
- mod widgets;
- 
-diff --git a/widgetry/src/text.rs b/widgetry/src/text.rs
-index cf39a2b..71fe7c4 100644
---- a/widgetry/src/text.rs
-+++ b/widgetry/src/text.rs
-@@ -162,8 +162,9 @@ impl TextSpan {
- // TODO What's the better way of doing this? Also "Line" is a bit of a misnomer
- #[allow(non_snake_case)]
- pub fn Line<S: Into<String>>(text: S) -> TextSpan {
-+    let text = text.into();
-     TextSpan {
--        text: text.into(),
-+        text: crate::zh_cn::translate(&text),
-         fg_color: None,
-         outline_color: None,
-         size: DEFAULT_FONT_SIZE,
+diff --git a/apps/game/src/traffic_mitigation.rs b/apps/game/src/traffic_mitigation.rs
+new file mode 100644
+index 0000000..a883904
+--- /dev/null
++++ b/apps/game/src/traffic_mitigation.rs
+@@ -0,0 +1,229 @@
++struct TaskCheckpoint {
++    sim: Vec<u8>,
++    signals: Vec<ControlTrafficSignal>,
++    originals: BTreeMap<IntersectionID, ControlTrafficSignal>,
++    paused: bool,
++    speed: f64,
++}
++
++impl TrafficPi {
++    pub fn task_locked(&self) -> bool { self.task_owner.is_some() }
++
++    fn save_task_checkpoint(&mut self, app: &App, panel: &TimePanel, name: String) {
++        self.task_checkpoints.insert(name, TaskCheckpoint {
++            sim: abstutil::to_binary(&app.primary.sim),
++            signals: app.primary.map.all_intersections().iter().filter_map(|i| app.primary.map.maybe_get_traffic_signal(i.id).cloned()).collect(),
++            originals: self.originals.clone(),
++            paused: panel.is_paused(), speed: panel.traffic_pi_speed(),
++        });
++    }
++
++    fn restore_task_checkpoint(&mut self, ctx: &mut EventCtx, app: &mut App, panel: &mut TimePanel, name: &str, restore_control: bool) -> Result<()> {
++        let checkpoint = self.task_checkpoints.get(name).context("Task checkpoint not found")?;
++        for signal in &checkpoint.signals { app.primary.map.incremental_edit_traffic_signal(signal.clone()); }
++        app.primary.sim = abstutil::from_binary(&checkpoint.sim)?;
++        self.originals = checkpoint.originals.clone();
++        // The savestate contains the signal controller and scheduler state.
++        panel.pause(ctx, app);
++        if restore_control { Self::task_control(ctx, app, panel, checkpoint.paused, checkpoint.speed); }
++        Ok(())
++    }
++
++    fn task_control(ctx: &mut EventCtx, app: &mut App, panel: &mut TimePanel, paused: bool, speed: f64) {
++        let setting = if speed == 5.0 { SpeedSetting::Fast } else if speed == 30.0 { SpeedSetting::Faster } else if speed == 3600.0 { SpeedSetting::Fastest } else { SpeedSetting::Realtime };
++        panel.traffic_pi_set_speed(ctx, app, setting);
++        if paused { panel.pause(ctx, app); } else { panel.resume(ctx, app, setting); }
++    }
++
++    fn cancel_advance(&mut self) {
++        if let Some(run) = self.advance.take() { respond(&run.id, "Simulation advance cancelled", false); }
++    }
++
++    fn task_command(&mut self, ctx: &mut EventCtx, app: &mut App, panel: &mut TimePanel, action: &str, p: &Value) -> Result<Value> {
++        let owner = p["leaseId"].as_str().context("Missing task lease")?;
++        if action == "mitigation_begin" {
++            if self.task_owner.is_some() || self.advance.is_some() { bail!("Another simulation task is active"); }
++            if owner.is_empty() { bail!("Invalid task lease"); }
++            if app.primary.sim.demand_pending_departures() {bail!("上一轮延后出行尚未全部释放，请先继续仿真后再开启治理任务。");}
++            self.task_checkpoints.clear();
++            self.demand_prepared=None;self.demand_visual=None;self.metering_prepared=None;self.metering_visual=None;
++            self.save_task_checkpoint(app, panel, "origin".into());
++            self.task_owner = Some(owner.to_string());
++            self.custom_ui = true;
++            CUSTOM_UI.with(|v| v.set(true));
++            panel.pause(ctx, app);
++        } else if self.task_owner.as_deref() != Some(owner) { bail!("Task lease has expired"); }
++        self.task_seen = Some(instant::Instant::now());
++        match action {
++            "mitigation_begin" | "mitigation_heartbeat" => {},
++            "mitigation_checkpoint" => { self.save_task_checkpoint(app, panel, p["name"].as_str().context("Missing checkpoint name")?.into()); },
++            "mitigation_restore" => {
++                self.cancel_advance();
++                self.restore_task_checkpoint(ctx, app, panel, p["name"].as_str().context("Missing checkpoint name")?, false)?;
++            },
++            "mitigation_cancel" => {
++                self.signal_visual = None;
++                self.demand_prepared=None;self.demand_visual=None;self.metering_prepared=None;self.metering_visual=None;
++                self.cancel_advance();
++                self.restore_task_checkpoint(ctx, app, panel, "origin", true)?;
++                self.task_owner = None; self.task_seen = None; self.task_checkpoints.clear();
++            },
++            "mitigation_finish" => {
++                self.signal_visual = None;
++                self.demand_visual=None;self.metering_visual=None;self.metering_prepared=None;
++                let name = p["name"].as_str().context("Missing checkpoint name")?;
++                self.restore_task_checkpoint(ctx, app, panel, name, false)?;
++                app.primary.sim.stop_demand_new();
++                app.primary.sim.stop_metering();
++                let original = self.task_checkpoints.get("origin").context("Missing origin")?;
++                Self::task_control(ctx, app, panel, original.paused, original.speed);
++                self.task_owner = None; self.task_seen = None; self.task_checkpoints.clear();
++            },
++            "mitigation_validate_plan" => {
++                let id = IntersectionID(index(p, "intersectionId")?);
++                let mut signal = app.primary.map.maybe_get_traffic_signal(id).context("Not a signal")?.clone();
++                let durations = p["stageDurationsSeconds"].as_array().context("Missing durations")?;
++                if durations.len() != signal.stages.len() { bail!("Stage count mismatch"); }
++                let cycle = signal.stages.iter().map(|s| s.stage_type.simple_duration().inner_seconds()).sum::<f64>();
++                for (stage, duration) in signal.stages.iter_mut().zip(durations) {
++                    if !matches!(stage.stage_type, StageType::Fixed(_)) { bail!("Adaptive signal is unsupported"); }
++                    let d = duration.as_f64().filter(|d| d.is_finite() && *d >= 5.0 && *d <= 300.0).context("Invalid duration")?;
++                    stage.stage_type = StageType::Fixed(Duration::seconds(d));
++                }
++                if (signal.stages.iter().map(|s| s.stage_type.simple_duration().inner_seconds()).sum::<f64>() - cycle).abs() > 0.001 { bail!("Cycle length changed"); }
++                signal.validate(app.primary.map.get_i(id))?;
++                return Ok(json!({"valid":true}));
++            },
++            "mitigation_metering_observe" => {
++                let road=app.primary.map.get_r(RoadID(index(p,"roadId")?));
++                let intersection=IntersectionID(index(p,"intersectionId")?);
++                let lane=road.lanes.iter().find(|l|l.is_driving() && l.dst_i==intersection).context("No target direction")?;
++                let observed=app.primary.sim.begin_metering_observation(&app.primary.map,lane.get_directed_parent());
++                let value=serde_json::to_value(&observed)?;self.metering_prepared=Some(observed);return Ok(value);
++            },
++            "mitigation_prepare_metering" => {
++                let observed=self.metering_prepared.as_ref().context("Missing entry observation")?;
++                if !observed.candidates.is_empty() && ((seconds(app)-observed.simulation_time).abs()>0.001) {bail!("入口观测已过期，请重新诊断");}
++                let prepared=app.primary.sim.prepare_metering(&app.primary.map,observed,p["entryId"].as_str())?;
++                let value=serde_json::to_value(&prepared)?;self.metering_prepared=Some(prepared);self.metering_visual=None;return Ok(value);
++            },
++            "mitigation_metering_preview" => {
++                self.signal_visual=None;self.demand_visual=None;
++                self.metering_visual=if p["candidateId"].is_null(){None}else{Some(self.metering_prepared.as_ref().context("Missing entry preparation")?.candidates.iter().find(|c|Some(c.id.as_str())==p["candidateId"].as_str()).context("Unknown entry candidate")?.clone())};
++                return Ok(json!({"preview":self.metering_visual.is_some(),"applied":false}));
++            },
++            "mitigation_apply_metering" => {
++                let prepared=self.metering_prepared.as_ref().context("Missing entry preparation")?;
++                let candidate=prepared.candidates.iter().find(|c|Some(c.id.as_str())==p["candidateId"].as_str()).context("Unknown entry candidate")?;
++                let baseline=p["baseline"].as_bool().unwrap_or(false);
++                app.primary.sim.apply_metering(prepared,candidate,baseline)?;
++                self.metering_visual=if baseline{None}else{Some(candidate.clone())};
++                return Ok(json!({"candidateId":candidate.id,"baseline":baseline,"status":app.primary.sim.metering_status(&app.primary.map)}));
++            },
++            "mitigation_metering_audit" => {return Ok(app.primary.sim.metering_audit(&app.primary.map));},
++            "mitigation_metering_status" => {return Ok(app.primary.sim.metering_status(&app.primary.map));},
++            "mitigation_prepare_demand" => {
++                let road=app.primary.map.get_r(RoadID(index(p,"roadId")?));
++                let intersection=IntersectionID(index(p,"intersectionId")?);
++                let lane=road.lanes.iter().find(|l|l.is_driving() && l.dst_i==intersection).context("No target driving direction")?;
++                let prepared=app.primary.sim.prepare_demand(&app.primary.map,lane.get_directed_parent(),app.primary.current_flags.sim_flags.rng_seed as u64);
++                let value=serde_json::to_value(&prepared)?;self.demand_prepared=Some(prepared);return Ok(value);
++            },
++            "mitigation_demand_preview" => {
++                self.signal_visual=None;self.metering_visual=None;
++                self.demand_visual=if p["candidateId"].is_null(){None}else{Some(self.demand_prepared.as_ref().context("Missing prepared demand")?.candidates.iter().find(|c|Some(c.id.as_str())==p["candidateId"].as_str()).context("Unknown demand candidate")?.clone())};
++                return Ok(json!({"preview":self.demand_visual.is_some(),"applied":false}));
++            },
++            "mitigation_apply_demand" => {
++                let prepared=self.demand_prepared.as_ref().context("Missing prepared demand")?;
++                let candidate=prepared.candidates.iter().find(|c|Some(c.id.as_str())==p["candidateId"].as_str()).context("Unknown demand candidate")?;
++                app.primary.sim.apply_demand(prepared,candidate,p["baseline"].as_bool().unwrap_or(false))?;
++                self.demand_visual=if p["baseline"].as_bool()==Some(true){None}else{Some(candidate.clone())};
++                return Ok(json!({"candidateId":candidate.id,"baseline":p["baseline"].as_bool().unwrap_or(false),"status":app.primary.sim.demand_status()}));
++            },
++            "mitigation_demand_status" => {return Ok(serde_json::to_value(app.primary.sim.demand_status())?);},
++            "mitigation_demand_audit" => {return Ok(app.primary.sim.demand_audit(&app.primary.map));},
++            _ => bail!("Unknown mitigation task command"),
++        }
++        Ok(self.state(app, panel))
++    }
++
++    fn mitigation_context(&self, app: &App, p: &Value) -> Result<Value> {
++        let road_id = RoadID(index(p, "roadId")?);
++        let road = app.primary.map.maybe_get_r(road_id).context("Road does not exist")?;
++        let mut endpoints = Vec::new();
++        for id in [road.src_i, road.dst_i] {
++            let i = app.primary.map.get_i(id);
++            let incoming: Vec<_> = road.lanes.iter().filter(|l| l.is_driving() && l.dst_i == id).collect();
++            if incoming.is_empty() { continue; }
++            let queue: usize = incoming.iter().map(|l| app.primary.sim.get_draw_cars(Traversable::Lane(l.id), &app.primary.map).iter().filter(|c| app.primary.sim.agent_properties(&app.primary.map, AgentID::Car(c.id)).waiting_here > Duration::ZERO).count()).sum();
++            endpoints.push(json!({"intersectionId":id.0,"signalised":i.is_traffic_signal(),"queueVehicles":queue}));
++        }
++        endpoints.sort_by(|a,b| b["queueVehicles"].as_u64().cmp(&a["queueVehicles"].as_u64()));
++        let id = if p["intersectionId"].is_u64() { IntersectionID(index(p,"intersectionId")?) } else { IntersectionID(endpoints.first().context("No driving lane")?["intersectionId"].as_u64().unwrap() as usize) };
++        if id != road.src_i && id != road.dst_i { bail!("Intersection is not connected to target road"); }
++        let i = app.primary.map.get_i(id);
++        let signal = app.primary.map.maybe_get_traffic_signal(id);
++        let mut approaches = Vec::new();
++        for r in &i.roads {
++            let r = app.primary.map.get_r(*r);
++            let lanes: Vec<_> = r.lanes.iter().filter(|l| l.is_driving() && l.dst_i == id).collect();
++            if lanes.is_empty() { continue; }
++            let mut queued = 0; let mut waiting = 0.0; let mut occupancy: f64 = 0.0;
++            for lane in &lanes {
++                if let Some((reserved,total)) = app.primary.sim.debug_queue_lengths(lane.id) { if total.inner_meters() > 0.0 { occupancy = occupancy.max(reserved.inner_meters()/total.inner_meters()); } }
++                for car in app.primary.sim.get_draw_cars(Traversable::Lane(lane.id), &app.primary.map) {
++                    if car.status == CarStatus::Parked { continue; }
++                    let properties = app.primary.sim.agent_properties(&app.primary.map, AgentID::Car(car.id));
++                    if properties.waiting_here > Duration::ZERO { queued += 1; waiting += properties.waiting_here.inner_seconds(); }
++                }
++            }
++            let movements: Vec<_> = i.movements.iter().filter(|(m,_)| !m.crosswalk && m.from.road == r.id && m.from.dst_i(&app.primary.map) == id).collect();
++            let passed = lanes.first().and_then(|lane|app.primary.sim.road_departures.get(&lane.get_directed_parent())).copied().unwrap_or(0);
++            let mut downstream = Vec::new();
++            for (_,movement) in movements {
++                for turn in &movement.members {
++                    let lane = app.primary.map.get_l(turn.dst);
++                    if !lane.is_driving() { continue; }
++                    if let Some((reserved,total)) = app.primary.sim.debug_queue_lengths(lane.id) { if total.inner_meters()>0.0 { downstream.push(reserved.inner_meters()/total.inner_meters()); } }
++                }
++            }
++            let signal_waiting = app.primary.sim.get_waiting_agents(id).iter().filter(|(a,turn,_)|matches!(a,AgentID::Car(_)) && turn.src.road == r.id).count();
++            approaches.push(json!({"roadId":r.id.0,"name":r.get_name(None),"toIntersectionId":id.0,"laneIds":lanes.iter().map(|l|json!({"roadId":l.id.road.0,"offset":l.id.offset})).collect::<Vec<_>>(),"queueVehicles":queued,"currentWaitingSeconds":waiting,"waitingAtIntersection":signal_waiting,"occupancy":occupancy,"downstreamOccupancy":downstream.into_iter().fold(0.0_f64,f64::max),"passedVehicles":passed}));
++        }
++        for observed in p["observedRoadIds"].as_array().into_iter().flatten() {
++            let rid=RoadID(observed.as_u64().context("Invalid observed road")? as usize);
++            if approaches.iter().any(|a|a["roadId"].as_u64()==Some(rid.0 as u64)){continue;}
++            let r=app.primary.map.maybe_get_r(rid).context("Observed road missing")?;
++            let mut queued=0;let mut waiting=0.0;
++            for lane in r.lanes.iter().filter(|l|l.is_driving()) {
++                for car in app.primary.sim.get_draw_cars(Traversable::Lane(lane.id),&app.primary.map) {
++                    if car.status==CarStatus::Parked{continue;}
++                    let props=app.primary.sim.agent_properties(&app.primary.map,AgentID::Car(car.id));
++                    if props.waiting_here>Duration::ZERO {queued+=1;waiting+=props.waiting_here.inner_seconds();}
++                }
++            }
++            let directions:std::collections::BTreeSet<_>=r.lanes.iter().filter(|l|l.is_driving()).map(|l|l.get_directed_parent()).collect();
++            let passed:usize=directions.iter().map(|d|app.primary.sim.road_departures.get(d).copied().unwrap_or(0)).sum();
++            approaches.push(json!({"roadId":rid.0,"name":r.get_name(None),"toIntersectionId":r.dst_i.0,"queueVehicles":queued,"currentWaitingSeconds":waiting,"waitingAtIntersection":0,"occupancy":0.0,"downstreamOccupancy":0.0,"passedVehicles":passed,"scope":"road-both-directions"}));
++        }
++        if let Some(entry_id)=p["entryId"].as_str() {
++            if let Some(entry)=self.metering_prepared.as_ref().and_then(|p|p.entries.iter().find(|e|e.id==entry_id)) {
++                let rid=RoadID(entry.road_id);let r=app.primary.map.get_r(rid);let dest=IntersectionID(entry.intersection_id);
++                let mut queue=0;let mut waiting=0.0;let mut occupancy=0.0_f64;
++                for lane in r.lanes.iter().filter(|l|l.is_driving() && l.dst_i==dest) {
++                    if let Some((a,b))=app.primary.sim.debug_queue_lengths(lane.id){occupancy=occupancy.max(a.inner_meters()/b.inner_meters());}
++                    for c in app.primary.sim.get_draw_cars(Traversable::Lane(lane.id),&app.primary.map) {
++                        let props=app.primary.sim.agent_properties(&app.primary.map,AgentID::Car(c.id));
++                        if props.waiting_here>Duration::ZERO {queue+=1;waiting+=props.waiting_here.inner_seconds();}
++                    }
++                }
++                let passed=r.lanes.iter().find(|l|l.is_driving() && l.dst_i==dest).and_then(|l|app.primary.sim.road_departures.get(&l.get_directed_parent())).copied().unwrap_or(0);
++                approaches.retain(|a|a["roadId"].as_u64()!=Some(rid.0 as u64));
++                approaches.push(json!({"roadId":rid.0,"name":r.get_name(None),"toIntersectionId":dest.0,"queueVehicles":queue,"currentWaitingSeconds":waiting,"waitingAtIntersection":0,"occupancy":occupancy,"downstreamOccupancy":0.0,"passedVehicles":passed,"scope":"entry-direction"}));
++            }else{bail!("Unknown entry context");}
++        }
++        let target_stages: Vec<_> = signal.map(|s|s.stages.iter().enumerate().filter(|(_,stage)|stage.protected_movements.iter().any(|m|!m.crosswalk && m.from.road==road_id && m.from.dst_i(&app.primary.map)==id)).map(|(index,_)|index).collect::<Vec<_>>()).unwrap_or_default();
++        Ok(json!({"roadId":road_id.0,"roadName":road.get_name(None),"endpoints":endpoints,"intersectionId":id.0,"approaches":approaches,"targetStages":target_stages,"signal":if signal.is_some(){Some(self.signal(app,id)?)}else{None},"simulationTime":seconds(app),"map":app.primary.map.get_name().path(),"scene":app.primary.sim.get_run_name(),"randomSeed":app.primary.current_flags.sim_flags.rng_seed,"collectedAtSimulationSeconds":seconds(app)}))
++    }
++}
 diff --git a/apps/game/src/traffic_pi.rs b/apps/game/src/traffic_pi.rs
 new file mode 100644
+index 0000000..0a6c86b
 --- /dev/null
 +++ b/apps/game/src/traffic_pi.rs
-@@ -0,0 +1,839 @@
+@@ -0,0 +1,871 @@
 +use std::collections::BTreeMap;
 +
 +use anyhow::{bail, Context, Result};
@@ -369,6 +564,10 @@ new file mode 100644
 +    task_seen: Option<instant::Instant>,
 +    task_checkpoints: BTreeMap<String, TaskCheckpoint>,
 +    signal_visual: Option<(IntersectionID, Option<usize>)>,
++    demand_prepared: Option<sim::DemandPreparation>,
++    demand_visual: Option<sim::DemandCandidate>,
++    metering_prepared: Option<sim::MeteringPreparation>,
++    metering_visual: Option<sim::MeteringCandidate>,
 +}
 +
 +include!("traffic_mitigation.rs");
@@ -428,6 +627,7 @@ new file mode 100644
 +        ready();
 +        if self.task_seen.map(|at| at.elapsed().as_secs() > 30).unwrap_or(false) {
 +            self.signal_visual = None;
++            self.demand_visual=None;self.demand_prepared=None;self.metering_prepared=None;self.metering_visual=None;
 +            self.cancel_advance();
 +            if self.restore_task_checkpoint(ctx, app, panel, "origin", true).is_ok() {
 +                self.task_owner = None; self.task_seen = None; self.task_checkpoints.clear();
@@ -516,7 +716,7 @@ new file mode 100644
 +    fn state(&self, app: &App, panel: &TimePanel) -> Value {
 +        json!({"simulationTime":seconds(app),"paused":panel.is_paused(),"speedMultiplier":panel.traffic_pi_speed(),
 +            "map":app.primary.map.get_name().path(),"scene":app.primary.sim.get_run_name(),"scenario":app.primary.sim.get_run_name(),"randomSeed":app.primary.current_flags.sim_flags.rng_seed,"simulationClock":app.primary.sim.time().ampm_tostring(),
-+            "capabilities":["traffic-pi-ui-v1","traffic-pi-mitigation-v1","traffic-pi-signal-visual-v1"],"busy":self.advance.is_some(),"taskLocked":self.task_owner.is_some()})
++            "capabilities":["traffic-pi-ui-v1","traffic-pi-mitigation-v1","traffic-pi-signal-visual-v1","traffic-pi-demand-management-v1","traffic-pi-entrance-metering-v1"],"busy":self.advance.is_some(),"taskLocked":self.task_owner.is_some()})
 +    }
 +
 +    fn roads(&self, app: &App, selected: Option<Vec<usize>>) -> Result<Vec<Value>> {
@@ -1091,6 +1291,23 @@ new file mode 100644
 +    }
 +
 +    pub fn draw(&self, g: &mut GfxCtx, app: &App) {
++        if let Some(plan)=&self.demand_visual {
++            let route_width=Distance::meters((5.0/g.canvas.cam_zoom).max(2.0));
++            let marker_radius=Distance::meters((6.0/g.canvas.cam_zoom).max(3.0));
++            let marker_border=Distance::meters((1.5/g.canvas.cam_zoom).max(0.7));
++            for (line,color) in [(&plan.original_geometry,Color::hex("#94a3b8")),(&plan.alternative_geometry,Color::hex("#40d8d0"))] {
++                if let Some(line)=line {g.draw_polygon(color.alpha(0.8),line.make_arrow(route_width,ArrowCap::Triangle));}
++            }
++            for (x,y) in &plan.source_points {g.draw_polygon(Color::hex("#e8c46b"),geom::Circle::new(Pt2D::new(*x,*y),marker_radius).to_polygon());}
++            if let Some(status)=app.primary.sim.demand_status() {
++                let state=serde_json::to_value(status).unwrap();
++                for item in state["records"].as_array().into_iter().flatten().filter(|r|r["rerouted"].as_bool()==Some(true)) {
++                    if let Some(agent)=app.primary.sim.trip_to_agent(sim::TripID(item["tripId"].as_u64().unwrap() as usize)).ok() {
++                        if let Some(pt)=app.primary.sim.canonical_pt_for_agent(agent,&app.primary.map){g.draw_polygon(Color::hex("#40d8d0"),geom::Circle::new(pt,marker_radius).to_polygon().to_outline(marker_border));}
++                    }
++                }
++            }
++        }
 +        for (id, level) in &self.highlights {
 +            if let Some(r) = app.primary.map.maybe_get_r(*id) {
 +                let color = match level.as_str() {
@@ -1100,6 +1317,16 @@ new file mode 100644
 +                };
 +                g.draw_polygon(color.alpha(0.65), r.get_thick_polygon());
 +            }
++        }
++        if let Some(plan)=&self.metering_visual {
++            let width=Distance::meters((4.0/g.canvas.cam_zoom).max(1.0));
++            for lane in &plan.entry.lane_ids {g.draw_polygon(Color::hex("#e8c46b").alpha(0.7),app.primary.map.get_l(*lane).lane_center_pts.make_polygons(width));}
++            for turn in &plan.entry.turns {g.draw_polygon(Color::hex("#40d8d0"),app.primary.map.get_t(*turn).geom.make_arrow(width,ArrowCap::Triangle));}
++            let pt=app.primary.map.get_i(map_model::IntersectionID(plan.entry.intersection_id)).polygon.center();
++            let status=app.primary.sim.metering_status(&app.primary.map);
++            let label=if status.is_null(){"预览 · 未应用 · 本次方案设置的控流点"}else{status["state"].as_str().unwrap_or("入口控流")};
++            g.draw_polygon(Color::hex("#40d8d0"),geom::Circle::new(pt,Distance::meters(9.0/g.canvas.cam_zoom)).to_polygon().to_outline(Distance::meters(2.0/g.canvas.cam_zoom)));
++            Text::from(widgetry::Line(label).fg(Color::WHITE)).bg(Color::BLACK).render_autocropped(g).scale(0.75/g.canvas.cam_zoom).centered_on(pt).draw(g);
 +        }
 +        if let Some((id, preview)) = self.signal_visual {
 +            if let Some(signal) = app.primary.map.maybe_get_traffic_signal(id) {
@@ -1131,151 +1358,845 @@ new file mode 100644
 +        }
 +    }
 +}
-diff --git a/apps/game/src/traffic_mitigation.rs b/apps/game/src/traffic_mitigation.rs
-new file mode 100644
---- /dev/null
-+++ b/apps/game/src/traffic_mitigation.rs
-@@ -0,0 +1,143 @@
-+struct TaskCheckpoint {
-+    sim: Vec<u8>,
-+    signals: Vec<ControlTrafficSignal>,
-+    originals: BTreeMap<IntersectionID, ControlTrafficSignal>,
-+    paused: bool,
-+    speed: f64,
-+}
-+
-+impl TrafficPi {
-+    pub fn task_locked(&self) -> bool { self.task_owner.is_some() }
-+
-+    fn save_task_checkpoint(&mut self, app: &App, panel: &TimePanel, name: String) {
-+        self.task_checkpoints.insert(name, TaskCheckpoint {
-+            sim: abstutil::to_binary(&app.primary.sim),
-+            signals: app.primary.map.all_intersections().iter().filter_map(|i| app.primary.map.maybe_get_traffic_signal(i.id).cloned()).collect(),
-+            originals: self.originals.clone(),
-+            paused: panel.is_paused(), speed: panel.traffic_pi_speed(),
-+        });
+diff --git a/importer/src/lib.rs b/importer/src/lib.rs
+index db07fc6..b69d2c5 100644
+--- a/importer/src/lib.rs
++++ b/importer/src/lib.rs
+@@ -58,7 +58,7 @@ pub async fn oneshot(
+     let name = abstutil::basename(&osm_path);
+     let raw = convert_osm::convert(
+         osm_path,
+-        MapName::new("zz", "oneshot", &name),
++        MapName::new("cn", "chongqing", &name),
+         clip,
+         options,
+         &mut timer,
+diff --git a/map_gui/src/load.rs b/map_gui/src/load.rs
+index fd892c5..ad0b803 100644
+--- a/map_gui/src/load.rs
++++ b/map_gui/src/load.rs
+@@ -31,7 +31,7 @@ impl MapLoader {
+     ) -> Box<dyn State<A>> {
+         // TODO Generalize this more, maybe with some kind of country code -> font config
+         if let Some(extra_font) = match name.city.country.as_ref() {
+-            "hk" | "jp" | "tw" => Some("NotoSerifCJKtc-Regular.otf"),
++            "cn" | "hk" | "jp" | "tw" => Some("NotoSerifCJKtc-Regular.otf"),
+             "il" => Some("NotoSansHebrew-Regular.ttf"),
+             "ir" | "ly" => Some("NotoSansArabic-Regular.ttf"),
+             "kr" => Some("NotoSansKR-Regular.ttf"),
+diff --git a/map_model/src/pathfind/v1.rs b/map_model/src/pathfind/v1.rs
+index 294a63f..bc38f0b 100644
+--- a/map_model/src/pathfind/v1.rs
++++ b/map_model/src/pathfind/v1.rs
+@@ -236,6 +236,11 @@ impl Path {
+         self.crossed_so_far
+     }
+ 
++    pub fn carry_driven_distance(&mut self, distance: Distance) {
++        self.crossed_so_far += distance;
++        self.total_length += distance;
 +    }
 +
-+    fn restore_task_checkpoint(&mut self, ctx: &mut EventCtx, app: &mut App, panel: &mut TimePanel, name: &str, restore_control: bool) -> Result<()> {
-+        let checkpoint = self.task_checkpoints.get(name).context("Task checkpoint not found")?;
-+        for signal in &checkpoint.signals { app.primary.map.incremental_edit_traffic_signal(signal.clone()); }
-+        app.primary.sim = abstutil::from_binary(&checkpoint.sim)?;
-+        self.originals = checkpoint.originals.clone();
-+        // The savestate contains the signal controller and scheduler state.
-+        panel.pause(ctx, app);
-+        if restore_control { Self::task_control(ctx, app, panel, checkpoint.paused, checkpoint.speed); }
+     pub fn total_length(&self) -> Distance {
+         self.total_length
+     }
+diff --git a/sim/Cargo.toml b/sim/Cargo.toml
+index 6bd8066..f9377b0 100644
+--- a/sim/Cargo.toml
++++ b/sim/Cargo.toml
+@@ -20,6 +20,7 @@ rand = { workspace = true }
+ rand_distr = "0.4.3"
+ rand_xorshift = { workspace = true }
+ serde = { workspace = true, features=["derive"] }
++serde_json = { workspace = true }
+ structopt = { workspace = true }
+ synthpop = { path = "../synthpop" }
+ 
+diff --git a/sim/src/lib.rs b/sim/src/lib.rs
+index a93acd2..705f0ab 100644
+--- a/sim/src/lib.rs
++++ b/sim/src/lib.rs
+@@ -51,6 +51,8 @@ pub use self::sim::{
+     count_parked_cars_per_bldg, rand_dist, AgentProperties, AlertHandler, DelayCause, Sim,
+     SimCallback, SimOptions,
+ };
++pub use self::sim::demand::{DemandCandidate, DemandPreparation};
++pub use self::sim::metering::{MeteringCandidate, MeteringPreparation};
+ pub(crate) use self::transit::TransitSimState;
+ pub use self::trips::{CommutersVehiclesCounts, Person, PersonState, TripInfo, TripResult};
+ pub(crate) use self::trips::{TripLeg, TripManager};
+diff --git a/sim/src/mechanics/driving.rs b/sim/src/mechanics/driving.rs
+index 8cc8a80..9f5de76 100644
+--- a/sim/src/mechanics/driving.rs
++++ b/sim/src/mechanics/driving.rs
+@@ -54,6 +54,67 @@ pub(crate) struct DrivingSimState {
+ 
+ // Mutations
+ impl DrivingSimState {
++    pub fn metering_audit(&self,now:Time,lanes:&BTreeSet<LaneID>,map:&Map)->Vec<serde_json::Value> {
++        let selected=self.cars.values().filter(|c|match c.router.head(){Traversable::Lane(l)=>lanes.contains(&l),Traversable::Turn(t)=>lanes.contains(&t.src)||lanes.contains(&t.dst)}).filter_map(|c|c.trip_and_person.map(|(t,_)|t)).collect();
++        self.guidance_audit(now,&selected,map)
++    }
++    pub fn guidance_audit(&self,now:Time,selected:&BTreeSet<TripID>,map:&Map)->Vec<serde_json::Value> {
++        self.cars.values().filter_map(|car|{
++            let (trip,person)=car.trip_and_person?;if !selected.contains(&trip){return None;}
++            let front=self.get_car_front(now,car);let pt=car.router.head().get_polyline(map).dist_along(front).ok()?.0;
++            Some(serde_json::json!({"tripId":trip.0,"person":person,"carId":car.vehicle.id.id,"position":[pt.x(),pt.y()],"head":car.router.head(),"state":format!("{:?}",car.state),"destination":car.router.get_path().get_req().end,"route":car.router.get_path().get_steps().iter().map(|s|s.as_traversable()).collect::<Vec<_>>()}))
++        }).collect()
++    }
++    pub fn guidance_requests(&self, now: Time, target: map_model::DirectedRoadID, map: &Map, preview:bool, selected:Option<&BTreeSet<TripID>>) -> Vec<(TripID, map_model::PathRequest, f64, Vec<usize>,Option<PolyLine>)> {
++        let mut out = Vec::new();
++        for car in self.cars.values() {
++            if car.vehicle.vehicle_type != VehicleType::Car || car.router.is_parking() { continue; }
++            let trip=match car.trip_and_person {Some((t,_))=>t,None=>continue};
++            if selected.map(|ids|!ids.contains(&trip)).unwrap_or(false){continue;}
++            if !preview && !matches!(car.state,CarState::Crossing{..}|CarState::Queued{want_to_change_lanes:None,..}|CarState::WaitingToAdvance{..}) {continue;}
++            let path=car.router.get_path();
++            if !crate::sim::demand::path_uses(path,target,map) {continue;}
++            let current_front=self.get_car_front(now,car);
++            // Preview unsafe cars at their next lane; the executor still waits for a safe update point.
++            let (lane,front,remaining)=match car.router.head() {
++                Traversable::Lane(l) if l.road!=target.road=>(l,current_front,path.total_length()-path.crossed_so_far()),
++                Traversable::Turn(t) if preview && t.dst.road!=target.road=>(t.dst,Distance::ZERO,path.total_length()-path.crossed_so_far()-map.get_t(t).geom.length()),
++                _=>continue,
++            };
++            if !preview && front>=map.get_l(lane).length()-Distance::meters(0.1) {continue;}
++            let start=if path.get_req().start.lane()==lane {path.get_req().start.dist_along()} else {Distance::ZERO};
++            let length=remaining.inner_meters()-(front-start).inner_meters();
++            let req=map_model::PathRequest::vehicle(Position::new(lane,front),path.get_req().end,car.vehicle.vehicle_type.to_constraints());
++            let roads=path.get_steps().iter().filter_map(|s| match s.as_traversable(){Traversable::Lane(l)=>Some(l.road.0),_=>None}).collect();
++            out.push((trip,req,length.max(0.0),roads,if preview{path.trace_from_start(map,current_front)}else{None}));
++        }
++        out.sort_by_key(|(t,_,_,_,_)| t.0);out
++    }
++
++    pub fn apply_guidance(&mut self, now: Time, target: map_model::DirectedRoadID, selected: &BTreeSet<TripID>, ctx: &mut Ctx) -> Vec<(TripID,f64)> {
++        let mut applied=Vec::new();
++        let requests=self.guidance_requests(now,target,ctx.map,false,Some(selected));
++        for (trip,req,length,_,_) in requests {
++            if !selected.contains(&trip) {continue;}
++            let id=match self.cars.values().find(|c| c.trip_and_person.map(|(t,_)|t)==Some(trip)).map(|c|c.vehicle.id){Some(id)=>id,None=>continue};
++            let car=&self.cars[&id];
++            if !matches!(car.state,CarState::Crossing{..}|CarState::Queued{want_to_change_lanes:None,..}) || car.router.get_path().currently_inside_ut().is_some() {continue;}
++            if ctx.intersections.guidance_reserved(AgentID::Car(id)) {continue;}
++            let mut path=match crate::sim::demand::alternate(ctx.map,req,target,length){Some(p)=>p,None=>continue};
++            let extra=(path.total_length().inner_meters()-length).max(0.0);
++            let front=self.get_car_front(now,car);
++            let old=car.router.get_path();
++            let initial=if old.get_req().start.lane()==car.router.head().as_lane(){old.get_req().start.dist_along()}else{Distance::ZERO};
++            path.carry_driven_distance(old.crossed_so_far()+front-initial);
++            let mut car=self.cars.remove(&id).unwrap();
++            let crossing=matches!(car.state,CarState::Crossing{..});
++            car.router.replace_guided_path(path);
++            if crossing {car.state=car.crossing_state(front,now,ctx.map);ctx.scheduler.update(car.state.get_end_time(),Command::UpdateCar(id));self.new_crossing_state(ctx,&car);}
++            self.cars.insert(id,car);applied.push((trip,extra));
++        }
++        applied
++    }
++
+     pub fn new(map: &Map, opts: &SimOptions) -> DrivingSimState {
+         let mut sim = DrivingSimState {
+             cars: FixedMap::new(),
+diff --git a/sim/src/mechanics/intersection.rs b/sim/src/mechanics/intersection.rs
+index ef449b6..448a973 100644
+--- a/sim/src/mechanics/intersection.rs
++++ b/sim/src/mechanics/intersection.rs
+@@ -28,6 +28,9 @@ const WAIT_BEFORE_YIELD_AT_TRAFFIC_SIGNAL: Duration = Duration::const_seconds(0.
+ /// <https://a-b-street.github.io/docs/tech/trafficsim/gridlock.html>.
+ #[derive(Serialize, Deserialize, Clone)]
+ pub(crate) struct IntersectionSimState {
++    pub(crate) metering: Option<crate::sim::metering::MeteringControl>,
++    #[serde(serialize_with="serialize_btreemap", deserialize_with="deserialize_btreemap")]
++    pub(crate) metering_counts: BTreeMap<TurnID,usize>,
+     state: BTreeMap<IntersectionID, State>,
+     use_freeform_policy_everywhere: bool,
+     dont_block_the_box: bool,
+@@ -99,8 +102,12 @@ struct Request {
+ 
+ // Mutations
+ impl IntersectionSimState {
++    pub fn guidance_reserved(&self, agent: AgentID) -> bool {
++        self.state.values().any(|s| s.accepted.iter().chain(s.reserved.iter()).any(|r| r.agent==agent) || s.waiting.keys().any(|r| r.agent==agent))
++    }
+     pub fn new(map: &Map, scheduler: &mut Scheduler, opts: &SimOptions) -> IntersectionSimState {
+         let mut sim = IntersectionSimState {
++            metering: None, metering_counts: BTreeMap::new(),
+             state: BTreeMap::new(),
+             use_freeform_policy_everywhere: opts.use_freeform_policy_everywhere,
+             dont_block_the_box: !opts.allow_block_the_box,
+@@ -173,6 +180,7 @@ impl IntersectionSimState {
+ 
+     /// For deleting cars
+     pub fn cancel_request(&mut self, agent: AgentID, turn: TurnID) {
++        if let (AgentID::Car(car),Some(policy))=(agent,self.metering.as_mut()){policy.waiting.remove(&car);policy.blocked.remove(&car);}
+         let state = self.state.get_mut(&turn.parent).unwrap();
+         state.waiting.remove(&Request { agent, turn });
+         if self.break_turn_conflict_cycles {
+@@ -437,6 +445,27 @@ impl IntersectionSimState {
+             self.total_repeat_requests += 1;
+         }
+ 
++        let metered = maybe_cars_and_queues.as_ref().map(|(car,_,_)| car.vehicle.vehicle_type==crate::VehicleType::Car && self.metering.as_ref().map(|p|p.turns.contains(&turn)).unwrap_or(false)).unwrap_or(false);
++        let exempt = metered && (self.state[&turn.parent].reserved.contains(&req) || self.state[&turn.parent].accepted.contains(&req) || maybe_cars_and_queues.as_ref().map(|(car,_,_)|car.router.get_path().currently_inside_ut().is_some()).unwrap_or(false));
++        if !metered {if let (AgentID::Car(car),Some(policy))=(agent,self.metering.as_mut()){policy.waiting.remove(&car);policy.blocked.remove(&car);}}
++        if metered {
++            let (car,_,queues)=maybe_cars_and_queues.as_ref().unwrap();
++            let policy=self.metering.as_mut().unwrap();
++            let occupancy=policy.lanes.iter().map(|l|{let q=&queues[&Traversable::Lane(*l)];q.reserved_length.inner_meters()/q.geom_len.inner_meters()}).collect();
++            if policy.update(now,occupancy) {for waiting in &policy.waiting {if *waiting!=car.vehicle.id {scheduler.update(now+Duration::seconds(0.001),Command::UpdateCar(*waiting));}}}
++            if !exempt && policy.restricted(now) {
++                policy.waiting.insert(car.vehicle.id);policy.blocked.remove(&car.vehicle.id);
++                scheduler.update(policy.next,Command::UpdateCar(car.vehicle.id));
++                return false;
++            }
++            policy.waiting.remove(&car.vehicle.id);policy.blocked.insert(car.vehicle.id);
++            // Metering never uses the gridlock escape hatch to force a full receiving lane.
++            if !exempt && !policy.baseline && now<policy.end && !queues[&Traversable::Lane(turn.dst)].room_for_car(car) {
++                scheduler.update(now+Duration::seconds(0.5),Command::UpdateCar(car.vehicle.id));
++                return false;
++            }
++        }
++
+         let shared_sidewalk_corner =
+             map.get_t(req.turn).turn_type == TurnType::SharedSidewalkCorner;
+ 
+@@ -581,6 +610,12 @@ impl IntersectionSimState {
+             }
+         }
+ 
++        if let AgentID::Car(car)=agent {
++            if car.vehicle_type==crate::VehicleType::Car {
++                *self.metering_counts.entry(turn).or_insert(0)+=1;
++                if metered {self.metering.as_mut().unwrap().admitted(now,car,exempt);}
++            }
++        }
+         // TODO For now, we're only interested in signals, and there's too much raw data to store
+         // for stop signs too.
+         let state = self.state.get_mut(&turn.parent).unwrap();
+diff --git a/sim/src/router.rs b/sim/src/router.rs
+index cbfba32..01d8ca6 100644
+--- a/sim/src/router.rs
++++ b/sim/src/router.rs
+@@ -137,6 +137,11 @@ impl Router {
+         &self.path
+     }
+ 
++    pub fn replace_guided_path(&mut self, path: Path) {
++        assert_eq!(path.get_req().end, self.path.get_req().end);
++        self.path = path;
++    }
++
+     /// Returns the step just finished
+     pub fn advance(
+         &mut self,
+diff --git a/sim/src/scheduler.rs b/sim/src/scheduler.rs
+index ec7412b..a3b1463 100644
+--- a/sim/src/scheduler.rs
++++ b/sim/src/scheduler.rs
+@@ -112,6 +112,9 @@ pub(crate) struct Scheduler {
+ }
+ 
+ impl Scheduler {
++    pub fn trip_start_args(&self,id:TripID)->Option<&StartTripArgs> {
++        match self.queued_commands.get(&CommandType::StartTrip(id)){Some((Command::StartTrip(_,args),_))=>Some(args),_=>None}
++    }
+     pub fn new() -> Scheduler {
+         Scheduler {
+             items: BinaryHeap::new(),
+diff --git a/sim/src/sim/demand.rs b/sim/src/sim/demand.rs
+new file mode 100644
+index 0000000..1b342dd
+--- /dev/null
++++ b/sim/src/sim/demand.rs
+@@ -0,0 +1,273 @@
++use std::collections::{BTreeMap, BTreeSet};
++
++use anyhow::{bail, Result};
++use geom::{Duration, Time};
++use map_model::{DirectedRoadID, Map, Path, PathfinderCaching, PathRequest, Traversable};
++use serde::{Deserialize, Serialize};
++use synthpop::{TripEndpoint, TripMode};
++
++use super::{Ctx, Sim};
++use crate::{Command, TripID, ParkingSim, PersonState, VehicleType};
++
++#[derive(Clone, Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct DemandCandidate {
++    pub id: String,
++    pub kind: String,
++    pub percentage: usize,
++    pub delay_seconds: f64,
++    pub eligible_count: usize,
++    pub selected_count: usize,
++    pub affected_road_ids: Vec<usize>,
++    pub original_road_ids: Vec<usize>,
++    pub alternative_road_ids: Vec<usize>,
++    pub extra_distance_meters: f64,
++    pub source_points: Vec<(f64, f64)>,
++    #[serde(skip)]
++    pub original_geometry: Option<geom::PolyLine>,
++    #[serde(skip)]
++    pub alternative_geometry: Option<geom::PolyLine>,
++    #[serde(skip)]
++    pub trips: Vec<TripID>,
++}
++
++#[derive(Clone, Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct DemandPreparation {
++    pub road_id: usize,
++    pub intersection_id: usize,
++    pub simulation_time: f64,
++    pub reason: String,
++    pub candidates: Vec<DemandCandidate>,
++    #[serde(skip)]
++    pub target: DirectedRoadID,
++    #[serde(skip)]
++    pub step_count: usize,
++}
++
++#[derive(Clone, Serialize, Deserialize)]
++pub struct DemandControl {
++    target: DirectedRoadID,
++    kind: String,
++    start: Time,
++    end: Time,
++    delay: f64,
++    baseline: bool,
++    last_tick: Time,
++    records: BTreeMap<TripID, DemandRecord>,
++    dependent_wait: BTreeMap<TripID,(f64,Option<f64>)>,
++}
++
++#[derive(Clone, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase")]
++struct DemandRecord {
++    trip_id: usize,
++    original_departure: f64,
++    delayed_at: Option<f64>,
++    released_at: Option<f64>,
++    rerouted: bool,
++    skipped: bool,
++    extra_distance_meters: f64,
++}
++
++#[derive(Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct DemandStatus {
++    kind: String,
++    simulation_time: f64,
++    selected_vehicles: usize,
++    rerouted_vehicles: usize,
++    postponed_vehicles: usize,
++    released_vehicles: usize,
++    pending_vehicles: usize,
++    skipped_vehicles: usize,
++    completed_trips: usize,
++    unfinished_trips: usize,
++    extra_distance_meters: f64,
++    departure_waiting_vehicle_seconds: f64,
++    dependent_waiting_vehicles: usize,
++    cancelled_trips: usize,
++    records: Vec<DemandRecord>,
++}
++
++pub(crate) fn path_uses(path: &Path, target: DirectedRoadID, map: &Map) -> bool {
++    path.get_steps().iter().any(|s| match s.as_traversable() {
++        Traversable::Lane(l) => map.get_l(l).get_directed_parent() == target,
++        _ => false,
++    })
++}
++
++pub(crate) fn alternate(map: &Map, req: PathRequest, target: DirectedRoadID, original_length: f64) -> Option<Path> {
++    let mut params = map.routing_params().clone();
++    // The policy applies only to selected trips; other traffic keeps its routing rules.
++    params.avoid_roads.insert(target.road);
++    let path = map.pathfind_with_params(req, &params, PathfinderCaching::CacheDijkstra).ok()?;
++    let length = path.total_length().inner_meters();
++    if path_uses(&path, target, map) || length > original_length * 1.5 + 0.01 || length - original_length > 3000.0 { return None; }
++    Some(path)
++}
++
++fn roads(path: &Path) -> Vec<usize> {
++    let mut out = Vec::new();
++    for step in path.get_steps() {
++        if let Traversable::Lane(l) = step.as_traversable() {
++            if out.last() != Some(&l.road.0) { out.push(l.road.0); }
++        }
++    }
++    out
++}
++
++impl Sim {
++    fn demand_vehicle_available(&self,trip:TripID)->bool {
++        let person=self.trips.get_person(self.trips.trip_to_person(trip).unwrap()).unwrap();
++        let car=match self.scheduler.trip_start_args(trip).and_then(|args|args.use_vehicle){Some(c) if c.vehicle_type==VehicleType::Car=>c,_=>return false};
++        !matches!(person.state,PersonState::Inside(_)) || self.parking.lookup_parked_car(car).is_some()
++    }
++    pub fn prepare_demand(&self, map: &Map, target: DirectedRoadID, seed: u64) -> DemandPreparation {
++        let end = self.time + Duration::seconds(300.0);
++        let mut requests = self.driving.guidance_requests(self.time, target, map,true,None);
++        let future = self.trips.unstarted_driving_trips(self.time, end);
++        let mut delayable = Vec::new();
++        let mut sources = BTreeMap::new();
++        for (trip, info) in future {
++            if !self.demand_vehicle_available(trip){continue;}
++            if let Some(req) = TripEndpoint::path_req(info.start, info.end, TripMode::Drive, map) {
++                if let Ok(path) = map.pathfind(req.clone()) {
++                    if path_uses(&path, target, map) {
++                        delayable.push(trip);
++                        let pt = info.start.pt(map); sources.insert(trip,(pt.x(), pt.y()));
++                        requests.push((trip, req, path.total_length().inner_meters(), roads(&path),path.trace(map)));
++                    }
++                }
++            }
++        }
++        requests.sort_by_key(|(trip, _, _, _,_)| trip.0);
++        requests.dedup_by_key(|(trip, _, _, _,_)| trip.0);
++        let mut eligible = Vec::new();
++        let mut routes = BTreeMap::new();
++        for (trip, req, length, route, geometry) in requests {
++            if let Some(path) = alternate(map, req, target, length) {
++                let route_after = roads(&path);
++                routes.insert(trip,(route,route_after,(path.total_length().inner_meters() - length).max(0.0),geometry,path.trace(map)));
++                eligible.push(trip);
++            } else {
++                routes.insert(trip,(route,Vec::new(),0.0,geometry,None));
++            }
++        }
++        let kind = if !eligible.is_empty() { "reroute" } else { "departure_delay" };
++        let mut pool = if kind == "reroute" { eligible } else { delayable };
++        pool.sort_by_key(|t| ((t.0 as u64).wrapping_mul(6364136223846793005).wrapping_add(seed.wrapping_mul(1442695040888963407)), t.0));
++        let mut candidates = Vec::new();
++        for percentage in [20, 40] {
++            if pool.is_empty() { break; }
++            let count = (pool.len() * percentage + 99) / 100;
++            let trips = pool[..count].to_vec();
++            if kind=="reroute" && candidates.last().map(|c: &DemandCandidate| c.trips == trips).unwrap_or(false) { continue; }
++            let mut affected=BTreeSet::new();affected.insert(target.road.0);
++            for trip in &trips {if let Some((before,after,_,_,_))=routes.get(trip){affected.extend(before);affected.extend(after);}}
++            let (original,alternative,extra,original_geometry,alternative_geometry)=trips.first().and_then(|t|routes.get(t)).cloned().unwrap_or_default();
++            let mut source_points:Vec<_>=trips.iter().filter_map(|t|sources.get(t).copied()).take(40).collect();
++            if let Some(line)=&original_geometry {let pt=line.first_pt();source_points.insert(0,(pt.x(),pt.y()));}
++            candidates.push(DemandCandidate {
++                id: format!("{}-{}", kind, percentage), kind: kind.into(), percentage,
++                delay_seconds: if kind == "departure_delay" { if percentage == 20 {60.0} else {120.0} } else {0.0},
++                eligible_count: pool.len(), selected_count: count, trips,
++                affected_road_ids: affected.iter().copied().collect(), original_road_ids: original.clone(), alternative_road_ids: alternative.clone(),
++                extra_distance_meters: extra, source_points,original_geometry,alternative_geometry,
++            });
++        }
++        DemandPreparation { road_id:target.road.0, intersection_id:target.dst_i(map).0, simulation_time:(self.time-Time::START_OF_DAY).inner_seconds(), target, step_count:self.step_count,
++            reason: if kind == "reroute" { "发现保持目的地的合法绕行路线；实际改道还需等待车辆进入安全状态。" }
++                else if !pool.is_empty() { "没有满足绕行限制的可诱导车辆；可对后续相关出行实施一次性延后。" }
++                else { "当前地图及未来300秒需求内，没有满足绕行条件的车辆，也没有可延后的相关出行。建议扩大需求观察时段、补充跨江替代路线或开展上游需求协调；本轮建议已形成，未执行验证。" }.into(), candidates }
++    }
++
++    pub fn apply_demand(&mut self, preparation: &DemandPreparation, candidate: &DemandCandidate, baseline: bool) -> Result<()> {
++        if self.step_count!=preparation.step_count || ((self.time-Time::START_OF_DAY).inner_seconds()-preparation.simulation_time).abs()>0.001 { bail!("Demand plan checkpoint changed"); }
++        if self.demand_pending_departures() {bail!("上一轮延后出行尚未全部释放，请先继续仿真，等待释放后再开启新一轮治理。");}
++        let records = candidate.trips.iter().map(|id| {
++            let info = self.trips.trip_info(*id);
++            (*id, DemandRecord { trip_id:id.0, original_departure:(info.departure-Time::START_OF_DAY).inner_seconds(), delayed_at:None, released_at:None, rerouted:false, skipped:false, extra_distance_meters:0.0 })
++        }).collect();
++        self.demand = Some(DemandControl { target:preparation.target,kind:candidate.kind.clone(),start:self.time,end:self.time+Duration::seconds(300.0),delay:candidate.delay_seconds,baseline,last_tick:self.time-Duration::seconds(1.0),records,dependent_wait:BTreeMap::new() });
 +        Ok(())
 +    }
 +
-+    fn task_control(ctx: &mut EventCtx, app: &mut App, panel: &mut TimePanel, paused: bool, speed: f64) {
-+        let setting = if speed == 5.0 { SpeedSetting::Fast } else if speed == 30.0 { SpeedSetting::Faster } else if speed == 3600.0 { SpeedSetting::Fastest } else { SpeedSetting::Realtime };
-+        panel.traffic_pi_set_speed(ctx, app, setting);
-+        if paused { panel.pause(ctx, app); } else { panel.resume(ctx, app, setting); }
++    pub fn demand_status(&self) -> Option<DemandStatus> {
++        let policy = self.demand.as_ref()?;
++        let now = (self.time-Time::START_OF_DAY).inner_seconds();
++        let records: Vec<_> = policy.records.values().cloned().collect();
++        let completed = policy.records.keys().filter(|id| self.trips.finished_trip_details(**id).is_some()).count();
++        Some(DemandStatus { kind:policy.kind.clone(),simulation_time:now,selected_vehicles:records.len(),
++            rerouted_vehicles:records.iter().filter(|r| r.rerouted).count(), postponed_vehicles:records.iter().filter(|r| r.delayed_at.is_some()).count(),
++            released_vehicles:records.iter().filter(|r| r.released_at.is_some()).count(),pending_vehicles:records.iter().filter(|r| r.delayed_at.is_some() && r.released_at.is_none()).count(),
++            skipped_vehicles:records.iter().filter(|r| r.skipped || (!policy.baseline && policy.kind=="reroute" && !r.rerouted && self.time>=policy.end)).count(),
++            completed_trips:completed,unfinished_trips:records.len()-completed,cancelled_trips:policy.records.keys().filter(|id|self.trips.trip_info(**id).cancellation_reason.is_some()).count(),extra_distance_meters:records.iter().map(|r| r.extra_distance_meters).sum(),
++            departure_waiting_vehicle_seconds:records.iter().map(|r| r.delayed_at.map(|t| (r.released_at.unwrap_or(now)-t).max(0.0)).unwrap_or(0.0)).sum::<f64>()+policy.dependent_wait.values().map(|(start,end)|(end.unwrap_or(now)-start).max(0.0)).sum::<f64>(),dependent_waiting_vehicles:policy.dependent_wait.values().filter(|(_,end)|end.is_none()).count(),records })
 +    }
 +
-+    fn cancel_advance(&mut self) {
-+        if let Some(run) = self.advance.take() { respond(&run.id, "Simulation advance cancelled", false); }
++    pub fn stop_demand_new(&mut self) { if let Some(p)=self.demand.as_mut() { p.end=self.time; } }
++
++    pub fn demand_pending_departures(&self)->bool {
++        self.demand.as_ref().map(|p|p.records.iter().any(|(id,r)|r.delayed_at.is_some() && self.trips.trip_waiting_to_start(*id))).unwrap_or(false)
 +    }
 +
-+    fn task_command(&mut self, ctx: &mut EventCtx, app: &mut App, panel: &mut TimePanel, action: &str, p: &Value) -> Result<Value> {
-+        let owner = p["leaseId"].as_str().context("Missing task lease")?;
-+        if action == "mitigation_begin" {
-+            if self.task_owner.is_some() || self.advance.is_some() { bail!("Another simulation task is active"); }
-+            if owner.is_empty() { bail!("Invalid task lease"); }
-+            self.task_checkpoints.clear();
-+            self.save_task_checkpoint(app, panel, "origin".into());
-+            self.task_owner = Some(owner.to_string());
-+            self.custom_ui = true;
-+            CUSTOM_UI.with(|v| v.set(true));
-+            panel.pause(ctx, app);
-+        } else if self.task_owner.as_deref() != Some(owner) { bail!("Task lease has expired"); }
-+        self.task_seen = Some(instant::Instant::now());
-+        match action {
-+            "mitigation_begin" | "mitigation_heartbeat" => {},
-+            "mitigation_checkpoint" => { self.save_task_checkpoint(app, panel, p["name"].as_str().context("Missing checkpoint name")?.into()); },
-+            "mitigation_restore" => {
-+                self.cancel_advance();
-+                self.restore_task_checkpoint(ctx, app, panel, p["name"].as_str().context("Missing checkpoint name")?, false)?;
-+            },
-+            "mitigation_cancel" => {
-+                self.signal_visual = None;
-+                self.cancel_advance();
-+                self.restore_task_checkpoint(ctx, app, panel, "origin", true)?;
-+                self.task_owner = None; self.task_seen = None; self.task_checkpoints.clear();
-+            },
-+            "mitigation_finish" => {
-+                self.signal_visual = None;
-+                let name = p["name"].as_str().context("Missing checkpoint name")?;
-+                self.restore_task_checkpoint(ctx, app, panel, name, false)?;
-+                let original = self.task_checkpoints.get("origin").context("Missing origin")?;
-+                Self::task_control(ctx, app, panel, original.paused, original.speed);
-+                self.task_owner = None; self.task_seen = None; self.task_checkpoints.clear();
-+            },
-+            "mitigation_validate_plan" => {
-+                let id = IntersectionID(index(p, "intersectionId")?);
-+                let mut signal = app.primary.map.maybe_get_traffic_signal(id).context("Not a signal")?.clone();
-+                let durations = p["stageDurationsSeconds"].as_array().context("Missing durations")?;
-+                if durations.len() != signal.stages.len() { bail!("Stage count mismatch"); }
-+                let cycle = signal.stages.iter().map(|s| s.stage_type.simple_duration().inner_seconds()).sum::<f64>();
-+                for (stage, duration) in signal.stages.iter_mut().zip(durations) {
-+                    if !matches!(stage.stage_type, StageType::Fixed(_)) { bail!("Adaptive signal is unsupported"); }
-+                    let d = duration.as_f64().filter(|d| d.is_finite() && *d >= 5.0 && *d <= 300.0).context("Invalid duration")?;
-+                    stage.stage_type = StageType::Fixed(Duration::seconds(d));
++    pub fn demand_audit(&self,map:&Map)->serde_json::Value {
++        let selected=self.demand.as_ref().map(|p|p.records.keys().copied().collect()).unwrap_or_default();
++        serde_json::json!({"vehicles":self.driving.guidance_audit(self.time,&selected,map),"tripCount":self.trips.all_trip_info().len(),"trips":selected.iter().map(|id|{let info=self.trips.trip_info(*id);serde_json::json!({"tripId":id.0,"person":self.trips.trip_to_person(*id),"departure":(info.departure-Time::START_OF_DAY).inner_seconds(),"destination":info.end,"cancelled":info.cancellation_reason})}).collect::<Vec<_>>()})
++    }
++
++    pub(super) fn tick_demand(&mut self, map: &Map) {
++        let policy = match self.demand.as_mut() { Some(p) if !p.baseline && p.kind=="reroute" && self.time<p.end && self.time>=p.last_tick+Duration::seconds(1.0) => p, _=>return };
++        policy.last_tick=self.time;
++        let ids: BTreeSet<_> = policy.records.iter().filter(|(_,r)| !r.rerouted && !r.skipped).map(|(id,_)| *id).collect();
++        if ids.is_empty() {return;}
++        let mut ctx = Ctx {parking:&mut self.parking,intersections:&mut self.intersections,scheduler:&mut self.scheduler,map,handling_live_edits:None};
++        for (trip, extra) in self.driving.apply_guidance(self.time, policy.target, &ids, &mut ctx) {
++            if let Some(record)=policy.records.get_mut(&trip) {record.rerouted=true;record.extra_distance_meters=extra;}
++        }
++    }
++
++    pub(super) fn intercept_demand(&mut self, map: &Map, cmd: &mut Command) -> bool {
++        let policy = match self.demand.as_mut() { Some(p)=>p, None=>return false };
++        let now = (self.time-Time::START_OF_DAY).inner_seconds();
++        match cmd {
++            Command::StartTrip(id,args) => {
++                if let Some(record)=policy.records.get_mut(id) {
++                    if !policy.baseline && policy.kind=="departure_delay" && record.delayed_at.is_none() && self.time<policy.end {
++                        record.delayed_at=Some(now);
++                        self.scheduler.push(self.time+Duration::seconds(policy.delay),Command::StartTrip(*id,args.clone()));
++                        return true;
++                    }
 +                }
-+                if (signal.stages.iter().map(|s| s.stage_type.simple_duration().inner_seconds()).sum::<f64>() - cycle).abs() > 0.001 { bail!("Cycle length changed"); }
-+                signal.validate(app.primary.map.get_i(id))?;
-+                return Ok(json!({"valid":true}));
-+            },
-+            _ => bail!("Unknown mitigation task command"),
-+        }
-+        Ok(self.state(app, panel))
-+    }
-+
-+    fn mitigation_context(&self, app: &App, p: &Value) -> Result<Value> {
-+        let road_id = RoadID(index(p, "roadId")?);
-+        let road = app.primary.map.maybe_get_r(road_id).context("Road does not exist")?;
-+        let mut endpoints = Vec::new();
-+        for id in [road.src_i, road.dst_i] {
-+            let i = app.primary.map.get_i(id);
-+            let incoming: Vec<_> = road.lanes.iter().filter(|l| l.is_driving() && l.dst_i == id).collect();
-+            if incoming.is_empty() { continue; }
-+            let queue: usize = incoming.iter().map(|l| app.primary.sim.get_draw_cars(Traversable::Lane(l.id), &app.primary.map).iter().filter(|c| app.primary.sim.agent_properties(&app.primary.map, AgentID::Car(c.id)).waiting_here > Duration::ZERO).count()).sum();
-+            endpoints.push(json!({"intersectionId":id.0,"signalised":i.is_traffic_signal(),"queueVehicles":queue}));
-+        }
-+        endpoints.sort_by(|a,b| b["queueVehicles"].as_u64().cmp(&a["queueVehicles"].as_u64()));
-+        let id = if p["intersectionId"].is_u64() { IntersectionID(index(p,"intersectionId")?) } else { IntersectionID(endpoints.first().context("No driving lane")?["intersectionId"].as_u64().unwrap() as usize) };
-+        if id != road.src_i && id != road.dst_i { bail!("Intersection is not connected to target road"); }
-+        let i = app.primary.map.get_i(id);
-+        let signal = app.primary.map.maybe_get_traffic_signal(id);
-+        let mut approaches = Vec::new();
-+        for r in &i.roads {
-+            let r = app.primary.map.get_r(*r);
-+            let lanes: Vec<_> = r.lanes.iter().filter(|l| l.is_driving() && l.dst_i == id).collect();
-+            if lanes.is_empty() { continue; }
-+            let mut queued = 0; let mut waiting = 0.0; let mut occupancy: f64 = 0.0;
-+            for lane in &lanes {
-+                if let Some((reserved,total)) = app.primary.sim.debug_queue_lengths(lane.id) { if total.inner_meters() > 0.0 { occupancy = occupancy.max(reserved.inner_meters()/total.inner_meters()); } }
-+                for car in app.primary.sim.get_draw_cars(Traversable::Lane(lane.id), &app.primary.map) {
-+                    if car.status == CarStatus::Parked { continue; }
-+                    let properties = app.primary.sim.agent_properties(&app.primary.map, AgentID::Car(car.id));
-+                    if properties.waiting_here > Duration::ZERO { queued += 1; waiting += properties.waiting_here.inner_seconds(); }
++                // A delayed earlier trip must still start before this person's later trips.
++                let held=policy.records.iter().filter(|(_,r)|r.delayed_at.is_some()).map(|(id,_)|*id).collect();
++                if self.trips.has_unstarted_predecessor(*id,&held) {
++                    if !policy.records.contains_key(id){policy.dependent_wait.entry(*id).or_insert((now,None));}
++                    self.scheduler.push(self.time+Duration::seconds(1.0),Command::StartTrip(*id,args.clone()));
++                    return true;
++                }
++                if let Some((_,released))=policy.dependent_wait.get_mut(id){*released=Some(now);}
++                if let Some(record)=policy.records.get_mut(id) {if record.delayed_at.is_some() && record.released_at.is_none(){record.released_at=Some(now);}}
++            }
++            Command::SpawnCar(create,_) if !policy.baseline && policy.kind=="reroute" && self.time<policy.end => {
++                if let Some((trip,_))=create.trip_and_person {
++                    if let Some(record)=policy.records.get_mut(&trip) {
++                        if !record.rerouted && !record.skipped {
++                            let original=create.router.get_path();
++                            if path_uses(original,policy.target,map) {
++                                let length=original.total_length().inner_meters();
++                                if let Some(path)=alternate(map,original.get_req().clone(),policy.target,length) {
++                                    record.extra_distance_meters=(path.total_length().inner_meters()-length).max(0.0);
++                                    create.router.replace_guided_path(path);record.rerouted=true;
++                                } else {record.skipped=true;}
++                            }
++                        }
++                    }
 +                }
 +            }
-+            let movements: Vec<_> = i.movements.iter().filter(|(m,_)| !m.crosswalk && m.from.road == r.id && m.from.dst_i(&app.primary.map) == id).collect();
-+            let movement_ids: Vec<_> = movements.iter().map(|(m,_)| *m).collect();
-+            let passed = app.primary.sim.get_analytics().traffic_signal_thruput.raw.iter().filter(|(_,kind,m)| m.i == id && matches!(kind,sim::AgentType::Car|sim::AgentType::Bus|sim::AgentType::Train) && i.movements.keys().nth(m.idx as usize).map(|m|movement_ids.contains(&m)).unwrap_or(false)).count();
-+            let mut downstream = Vec::new();
-+            for (_,movement) in movements {
-+                for turn in &movement.members {
-+                    let lane = app.primary.map.get_l(turn.dst);
-+                    if !lane.is_driving() { continue; }
-+                    if let Some((reserved,total)) = app.primary.sim.debug_queue_lengths(lane.id) { if total.inner_meters()>0.0 { downstream.push(reserved.inner_meters()/total.inner_meters()); } }
-+                }
-+            }
-+            let signal_waiting = app.primary.sim.get_waiting_agents(id).iter().filter(|(a,turn,_)|matches!(a,AgentID::Car(_)) && turn.src.road == r.id).count();
-+            approaches.push(json!({"roadId":r.id.0,"name":r.get_name(None),"toIntersectionId":id.0,"laneIds":lanes.iter().map(|l|json!({"roadId":l.id.road.0,"offset":l.id.offset})).collect::<Vec<_>>(),"queueVehicles":queued,"currentWaitingSeconds":waiting,"waitingAtIntersection":signal_waiting,"occupancy":occupancy,"downstreamOccupancy":downstream.into_iter().fold(0.0_f64,f64::max),"passedVehicles":passed}));
++            _=>{}
 +        }
-+        let target_stages: Vec<_> = signal.map(|s|s.stages.iter().enumerate().filter(|(_,stage)|stage.protected_movements.iter().any(|m|!m.crosswalk && m.from.road==road_id && m.from.dst_i(&app.primary.map)==id)).map(|(index,_)|index).collect::<Vec<_>>()).unwrap_or_default();
-+        Ok(json!({"roadId":road_id.0,"roadName":road.get_name(None),"endpoints":endpoints,"intersectionId":id.0,"approaches":approaches,"targetStages":target_stages,"signal":if signal.is_some(){Some(self.signal(app,id)?)}else{None},"simulationTime":seconds(app),"map":app.primary.map.get_name().path(),"scene":app.primary.sim.get_run_name(),"randomSeed":app.primary.current_flags.sim_flags.rng_seed,"collectedAtSimulationSeconds":seconds(app)}))
++        false
 +    }
 +}
+diff --git a/sim/src/sim/metering.rs b/sim/src/sim/metering.rs
+new file mode 100644
+index 0000000..501ffd7
+--- /dev/null
++++ b/sim/src/sim/metering.rs
+@@ -0,0 +1,187 @@
++use std::collections::{BTreeMap, BTreeSet};
++use anyhow::{bail, Result};
++use geom::{Duration, Time};
++use map_model::{DirectedRoadID, LaneID, Map, Traversable, TurnID};
++use serde::{Deserialize, Serialize};
++use super::Sim;
++use crate::{AgentID, CarID, Command, FOLLOWING_DISTANCE, MAX_CAR_LENGTH};
++
++#[derive(Clone, Serialize)]
++#[serde(rename_all="camelCase")]
++pub struct MeteringEntry {
++    pub id: String,
++    pub road_id: usize,
++    pub intersection_id: usize,
++    pub name: String,
++    pub lane_ids: Vec<LaneID>,
++    pub turns: Vec<TurnID>,
++    pub storage_vehicles: usize,
++    pub observed_vehicles: usize,
++    pub occupancy: Vec<f64>,
++    pub reason: String,
++    pub eligible: bool,
++    #[serde(skip)]
++    pub start_count: usize,
++}
++
++#[derive(Clone, Serialize)]
++#[serde(rename_all="camelCase")]
++pub struct MeteringCandidate {
++    pub id: String,
++    pub kind: String,
++    pub entry: MeteringEntry,
++    pub interval_seconds: f64,
++    pub planned_vehicles_per_minute: f64,
++    pub percentage: usize,
++    pub affected_road_ids: Vec<usize>,
++}
++
++#[derive(Clone, Serialize)]
++#[serde(rename_all="camelCase")]
++pub struct MeteringPreparation {
++    pub entries: Vec<MeteringEntry>,
++    pub candidates: Vec<MeteringCandidate>,
++    pub simulation_time: f64,
++    pub observation_start: f64,
++    #[serde(skip)]
++    pub step_count: usize,
++    #[serde(skip)]
++    pub target: DirectedRoadID,
++}
++
++#[derive(Clone, Serialize, Deserialize)]
++#[serde(rename_all="camelCase")]
++pub struct MeteringAdmission { pub car_id: usize, pub simulation_time: f64, pub exempt: bool, pub protection: bool }
++
++#[derive(Clone, Serialize, Deserialize)]
++pub(crate) struct MeteringControl {
++    pub entry_id: String,
++    pub turns: BTreeSet<TurnID>,
++    pub lanes: Vec<LaneID>,
++    pub interval: f64,
++    pub next: Time,
++    pub end: Time,
++    pub baseline: bool,
++    pub protection: bool,
++    pub protection_count: usize,
++    pub protection_seconds: f64,
++    pub last_tick: Time,
++    pub occupancy: Vec<f64>,
++    pub waiting: BTreeSet<CarID>,
++    pub blocked: BTreeSet<CarID>,
++    pub admissions: Vec<MeteringAdmission>,
++}
++
++impl MeteringControl {
++    pub fn update(&mut self, now: Time, occupancy: Vec<f64>) -> bool {
++        if self.protection { self.protection_seconds += (now-self.last_tick).inner_seconds().max(0.0); }
++        self.last_tick=now; self.occupancy=occupancy;
++        let before=self.protection;
++        if !self.baseline && now<self.end {
++            if !self.protection && self.occupancy.iter().any(|v|*v>=0.8) { self.protection=true;self.protection_count+=1;self.next=now; }
++            else if self.protection && self.occupancy.iter().all(|v|*v<0.6) { self.protection=false;self.next=now+Duration::seconds(self.interval); }
++        }
++        !before && self.protection
++    }
++    pub fn restricted(&self, now: Time) -> bool { !self.baseline && now<self.end && !self.protection && now<self.next }
++    pub fn admitted(&mut self, now: Time, car: CarID, exempt: bool) {
++        self.waiting.remove(&car);self.blocked.remove(&car);
++        self.admissions.push(MeteringAdmission{car_id:car.id,simulation_time:(now-Time::START_OF_DAY).inner_seconds(),exempt,protection:self.protection});
++        if !exempt && !self.baseline && !self.protection {self.next=now+Duration::seconds(self.interval);}
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    fn control()->MeteringControl {
++        MeteringControl{entry_id:"test".into(),turns:BTreeSet::new(),lanes:Vec::new(),interval:3.3,next:Time::START_OF_DAY,end:Time::START_OF_DAY+Duration::seconds(300.0),baseline:false,protection:false,protection_count:0,protection_seconds:0.0,last_tick:Time::START_OF_DAY,occupancy:vec![0.0],waiting:BTreeSet::new(),blocked:BTreeSet::new(),admissions:Vec::new()}
++    }
++    #[test]
++    fn hysteresis_no_credit_and_exact_thresholds() {
++        let mut p=control();let at=|s|Time::START_OF_DAY+Duration::seconds(s);
++        assert!(!p.update(at(1.0),vec![0.799,0.2]));
++        assert!(p.update(at(2.0),vec![0.8,0.2]));assert!(!p.restricted(at(2.0)));assert_eq!(p.protection_count,1);
++        assert!(!p.update(at(10.0),vec![0.59,0.6]));assert!(p.protection);
++        p.update(at(11.0),vec![0.599,0.2]);assert!(!p.protection);assert_eq!(p.protection_seconds,9.0);
++        assert!(p.restricted(at(11.0)));assert!(p.restricted(at(14.2)));assert!(!p.restricted(at(14.3)));
++        assert!(p.admissions.is_empty());
++    }
++    #[test]
++    fn successful_admission_only_consumes_a_slot() {
++        let mut p=control();let at=Time::START_OF_DAY;
++        let car=CarID{id:1,vehicle_type:crate::VehicleType::Car};
++        assert!(!p.restricted(at));assert_eq!(p.next,at);
++        p.admitted(at,car,false);assert_eq!(p.next,at+Duration::seconds(3.3));
++        assert!(p.restricted(at+Duration::seconds(1.0)));
++        let slot=p.next;p.admitted(at+Duration::seconds(1.0),car,true);assert_eq!(p.next,slot);
++        assert_eq!(p.admissions.iter().filter(|a|a.exempt).count(),1);
++        p.baseline=true;assert!(!p.restricted(at));p.update(at,vec![0.99]);assert!(!p.protection);
++    }
++}
++
++impl Sim {
++    pub fn begin_metering_observation(&self, map: &Map, target: DirectedRoadID) -> MeteringPreparation {
++        let id=target.src_i(map);
++        let compound: BTreeSet<_>=map_model::IntersectionCluster::find_all(map).into_iter().flat_map(|c|c.uber_turns.into_iter().flat_map(|ut|ut.path)).collect();
++        let mut groups=BTreeMap::<DirectedRoadID,Vec<TurnID>>::new();
++        for turn in &map.get_i(id).turns {
++            if map.get_l(turn.id.src).is_driving() && map.get_l(turn.id.dst).is_driving() && map.get_l(turn.id.dst).get_directed_parent()==target {
++                groups.entry(map.get_l(turn.id.src).get_directed_parent()).or_default().push(turn.id);
++            }
++        }
++        let entries=groups.into_iter().map(|(from,turns)|{
++            let lanes: BTreeSet<_>=turns.iter().map(|t|t.src).collect();
++            let storage=lanes.iter().map(|l|(map.get_l(*l).length()/(MAX_CAR_LENGTH+FOLLOWING_DISTANCE)).floor() as usize).min().unwrap_or(0);
++            let reason=if from.road==target.road {"回转入口不在本轮范围"}else if turns.iter().any(|t|compound.contains(t)){"包含复合连续转向，本轮不控制"}else if storage<5{"受控车道保守存储空间不足5辆"}else{"等待60秒正常通行观测"};
++            let start_count=turns.iter().map(|t|self.intersections.metering_counts.get(t).copied().unwrap_or(0)).sum();
++            MeteringEntry{id:format!("{}-{:?}-{}",from.road.0,from.dir,id.0),road_id:from.road.0,intersection_id:id.0,name:map.get_r(from.road).get_name(None),lane_ids:lanes.into_iter().collect(),turns,storage_vehicles:storage,observed_vehicles:0,occupancy:Vec::new(),reason:reason.into(),eligible:false,start_count}
++        }).collect();
++        MeteringPreparation{entries,candidates:Vec::new(),simulation_time:(self.time-Time::START_OF_DAY).inner_seconds(),observation_start:(self.time-Time::START_OF_DAY).inner_seconds(),step_count:self.step_count,target}
++    }
++    pub fn prepare_metering(&self, map: &Map, observed: &MeteringPreparation, entry_id: Option<&str>) -> Result<MeteringPreparation> {
++        let mut prepared=observed.clone();
++        prepared.simulation_time=(self.time-Time::START_OF_DAY).inner_seconds();prepared.step_count=self.step_count;prepared.candidates.clear();
++        if (prepared.simulation_time-prepared.observation_start-60.0).abs()>0.001 {bail!("入口正常通行观测必须完整且恰好60秒，请重新诊断");}
++        for entry in &mut prepared.entries {
++            entry.observed_vehicles=entry.turns.iter().map(|t|self.intersections.metering_counts.get(t).copied().unwrap_or(0)).sum::<usize>()-entry.start_count;
++            entry.occupancy=entry.lane_ids.iter().map(|l|self.debug_queue_lengths(*l).map(|(a,b)|a.inner_meters()/b.inner_meters()).unwrap_or(1.0)).collect();
++            if entry.reason=="等待60秒正常通行观测" || entry.eligible || entry.reason.starts_with("观测") {
++                entry.reason=if entry.observed_vehicles<5{"观测相关通行少于5辆"}else if entry.occupancy.iter().any(|v|*v>=0.8){"观测结束时受控车道占用达到80%"}else{"观测满足入口控流条件"}.into();
++                entry.eligible=entry.observed_vehicles>=5 && entry.occupancy.iter().all(|v|*v<0.8);
++            }
++        }
++        prepared.entries.sort_by_key(|e|(std::cmp::Reverse(e.observed_vehicles),e.id.clone()));
++        let selected=if let Some(id)=entry_id {Some(prepared.entries.iter().find(|e|e.id==id && e.eligible).ok_or_else(||anyhow::anyhow!("入口不存在或不满足控流条件"))?)}else{prepared.entries.iter().find(|e|e.eligible)};
++        if let Some(entry)=selected {
++            let affected:BTreeSet<_>=std::iter::once(prepared.target.road.0).chain(std::iter::once(entry.road_id)).chain(entry.lane_ids.iter().flat_map(|l|map.get_i(map.get_l(*l).dst_i).turns.iter().filter(move |t|t.id.src==*l).map(|t|t.id.dst.road.0))).collect();
++            for percentage in [80,60] {
++                let interval=(60.0/(entry.observed_vehicles as f64*percentage as f64/100.0)*10.0).ceil().max(5.0)/10.0;
++                if prepared.candidates.last().map(|c|c.interval_seconds==interval).unwrap_or(false){continue;}
++                prepared.candidates.push(MeteringCandidate{id:format!("meter-{}-{}",entry.id,percentage),kind:"entrance_metering".into(),entry:entry.clone(),interval_seconds:interval,planned_vehicles_per_minute:60.0/interval,percentage,affected_road_ids:affected.iter().copied().collect()});
++            }
++        }
++        Ok(prepared)
++    }
++    pub fn apply_metering(&mut self, prepared:&MeteringPreparation, candidate:&MeteringCandidate, baseline:bool)->Result<()> {
++        if self.step_count!=prepared.step_count || ((self.time-Time::START_OF_DAY).inner_seconds()-prepared.simulation_time).abs()>0.001 {bail!("入口候选的共同起点已过期");}
++        self.intersections.metering=Some(MeteringControl{entry_id:candidate.entry.id.clone(),turns:candidate.entry.turns.iter().copied().collect(),lanes:candidate.entry.lane_ids.clone(),interval:candidate.interval_seconds,next:self.time,end:self.time+Duration::seconds(300.0),baseline,protection:false,protection_count:0,protection_seconds:0.0,last_tick:self.time,occupancy:candidate.entry.occupancy.clone(),waiting:BTreeSet::new(),blocked:BTreeSet::new(),admissions:Vec::new()});
++        Ok(())
++    }
++    pub fn tick_metering(&mut self) {
++        if let Some(policy)=&mut self.intersections.metering {
++            let occupancy=policy.lanes.iter().map(|l|self.driving.debug_queue_lengths(*l).map(|(a,b)|a.inner_meters()/b.inner_meters()).unwrap_or(1.0)).collect();
++            if policy.update(self.time,occupancy) {for car in &policy.waiting {self.scheduler.update(self.time+Duration::seconds(0.001),Command::UpdateCar(*car));}}
++        }
++    }
++    pub fn metering_audit(&self,map:&Map)->serde_json::Value {serde_json::json!({"vehicles":self.driving.metering_audit(self.time,&self.intersections.metering.as_ref().map(|p|p.lanes.iter().copied().chain(p.turns.iter().map(|t|t.dst)).collect()).unwrap_or_default(),map),"status":self.metering_status(map)})}
++    pub fn stop_metering(&mut self) {
++        if let Some(policy)=self.intersections.metering.take() {for car in policy.waiting {self.scheduler.update(self.time+Duration::seconds(0.001),Command::UpdateCar(car));}}
++    }
++    pub fn metering_status(&self, map:&Map)->serde_json::Value {
++        match &self.intersections.metering {None=>serde_json::Value::Null,Some(p)=>{
++            let queued:usize=p.lanes.iter().map(|l|self.get_draw_cars(Traversable::Lane(*l),map).iter().filter(|c|self.agent_properties(map,AgentID::Car(c.id)).waiting_here>Duration::ZERO).count()).sum();
++            serde_json::json!({"entryId":p.entry_id,"simulationTime":(self.time-Time::START_OF_DAY).inner_seconds(),"baseline":p.baseline,"intervalSeconds":p.interval,"remainingSeconds":if p.restricted(self.time){(p.next-self.time).inner_seconds()}else{0.0},"admittedVehicles":p.admissions.iter().filter(|r|!r.exempt).count(),"exemptVehicles":p.admissions.iter().filter(|r|r.exempt).count(),"upstreamQueue":queued,"occupancy":p.occupancy,"protection":p.protection,"protectionCount":p.protection_count,"protectionSeconds":p.protection_seconds+if p.protection{(self.time-p.last_tick).inner_seconds()}else{0.0},"protectionReason":if p.protection{"受控车道占用达到80%，全部低于60%后恢复间隔"}else{"未触发或已退出"},"waitingVehicles":p.waiting.len(),"blockedVehicles":p.blocked.len(),"state":if p.baseline{"原规则通行"}else if self.time>=p.end{"本轮控流结束"}else if p.protection{"排队保护"}else if p.restricted(self.time){"间隔等待"}else if !p.blocked.is_empty(){"原有通行条件受限"}else{"允许尝试"},"admissions":p.admissions})
++        }}
++    }
++}
+diff --git a/sim/src/sim/mod.rs b/sim/src/sim/mod.rs
+index 1af9a1f..6be638a 100644
+--- a/sim/src/sim/mod.rs
++++ b/sim/src/sim/mod.rs
+@@ -31,6 +31,8 @@ use crate::{
+ 
+ mod queries;
+ mod scenario;
++pub mod demand;
++pub mod metering;
+ 
+ // TODO Do something else.
+ const BLIND_RETRY_TO_SPAWN: Duration = Duration::const_seconds(5.0);
+@@ -38,6 +40,8 @@ const BLIND_RETRY_TO_SPAWN: Duration = Duration::const_seconds(5.0);
+ /// The Sim ties together all the pieces of the simulation. Its main property is the current time.
+ #[derive(Serialize, Deserialize, Clone)]
+ pub struct Sim {
++    pub road_departures: std::collections::BTreeMap<map_model::DirectedRoadID,usize>,
++    demand: Option<demand::DemandControl>,
+     driving: DrivingSimState,
+     parking: ParkingSimState,
+     walking: WalkingSimState,
+@@ -207,6 +211,8 @@ impl Sim {
+         }
+ 
+         Sim {
++            demand: None,
++            road_departures: std::collections::BTreeMap::new(),
+             driving: DrivingSimState::new(map, &opts),
+             parking: ParkingSimState::new(map, opts.infinite_parking, &mut timer),
+             walking: WalkingSimState::new(),
+@@ -392,6 +398,7 @@ impl Sim {
+         max_dt: Duration,
+         maybe_cb: &mut Option<Box<dyn SimCallback>>,
+     ) -> bool {
++        self.tick_demand(map);
+         self.step_count += 1;
+ 
+         let max_time = if let Some(t) = self.scheduler.peek_next_time() {
+@@ -428,10 +435,12 @@ impl Sim {
+         &mut self,
+         map: &Map,
+         time: Time,
+-        cmd: Command,
++        mut cmd: Command,
+         maybe_cb: &mut Option<Box<dyn SimCallback>>,
+     ) -> bool {
+         self.time = time;
++        self.tick_metering();
++        if self.intercept_demand(map, &mut cmd) { return false; }
+         let mut events = Vec::new();
+         let mut halt = false;
+ 
+@@ -638,6 +647,7 @@ impl Sim {
+ 
+         // Record events at precisely the time they occur.
+         self.dispatch_events(events, map);
++        self.tick_metering();
+ 
+         halt
+     }
+@@ -650,6 +660,9 @@ impl Sim {
+         events.extend(self.intersections.collect_events());
+         events.extend(self.parking.collect_events());
+         for ev in events {
++            if let Event::AgentEntersTraversable(AgentID::Car(car),_,Traversable::Turn(turn),_)=&ev {
++                if car.vehicle_type==VehicleType::Car {*self.road_departures.entry(map.get_l(turn.src).get_directed_parent()).or_insert(0)+=1;}
++            }
+             if let Some(ref mut m) = self.pandemic {
+                 m.handle_event(self.time, &ev, &mut self.scheduler);
+             }
+diff --git a/sim/src/trips.rs b/sim/src/trips.rs
+index cf582ed..2bbdc22 100644
+--- a/sim/src/trips.rs
++++ b/sim/src/trips.rs
+@@ -1,4 +1,4 @@
+-use std::collections::{BTreeMap, VecDeque};
++use std::collections::{BTreeMap, BTreeSet, VecDeque};
+ 
+ use serde::{Deserialize, Serialize};
+ 
+@@ -1221,6 +1221,16 @@ impl TripManager {
+     pub fn all_trip_info(&self) -> Vec<(TripID, TripInfo)> {
+         self.trips.iter().map(|t| (t.id, t.info.clone())).collect()
+     }
++    pub fn unstarted_driving_trips(&self, now: Time, end: Time) -> Vec<(TripID, TripInfo)> {
++        self.trips.iter().filter(|t| !t.started && t.info.mode == TripMode::Drive
++            && t.info.cancellation_reason.is_none() && t.info.departure >= now && t.info.departure < end)
++            .map(|t| (t.id, t.info.clone())).collect()
++    }
++    pub fn has_unstarted_predecessor(&self, id: TripID, held: &BTreeSet<TripID>) -> bool {
++        self.people[self.trips[id.0].person.0].trips.iter().take_while(|t| **t!=id)
++            .any(|t| held.contains(t) && !self.trips[t.0].started && self.trips[t.0].finished_at.is_none() && self.trips[t.0].info.cancellation_reason.is_none())
++    }
++    pub fn trip_waiting_to_start(&self,id:TripID)->bool { !self.trips[id.0].started && self.trips[id.0].info.cancellation_reason.is_none() }
+     pub fn finished_trip_details(&self, id: TripID) -> Option<(Duration, Duration, Distance)> {
+         let t = &self.trips[id.0];
+         Some((
+diff --git a/widgetry/src/lib.rs b/widgetry/src/lib.rs
+index 368b636..75d6f39 100644
+--- a/widgetry/src/lib.rs
++++ b/widgetry/src/lib.rs
+@@ -100,6 +100,7 @@ mod screen_geom;
+ mod style;
+ mod svg;
+ mod text;
++mod zh_cn;
+ pub mod tools;
+ mod widgets;
+ 
+diff --git a/widgetry/src/text.rs b/widgetry/src/text.rs
+index cf39a2b..71fe7c4 100644
+--- a/widgetry/src/text.rs
++++ b/widgetry/src/text.rs
+@@ -162,8 +162,9 @@ impl TextSpan {
+ // TODO What's the better way of doing this? Also "Line" is a bit of a misnomer
+ #[allow(non_snake_case)]
+ pub fn Line<S: Into<String>>(text: S) -> TextSpan {
++    let text = text.into();
+     TextSpan {
+-        text: text.into(),
++        text: crate::zh_cn::translate(&text),
+         fg_color: None,
+         outline_color: None,
+         size: DEFAULT_FONT_SIZE,

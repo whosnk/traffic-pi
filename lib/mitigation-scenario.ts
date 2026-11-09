@@ -68,7 +68,7 @@ export class MitigationScenario {
   private publish(type: TrafficResult["type"]) {
     const task = mitigationStore.get(this.sessionId)!;
     trafficResultStore.add(this.sessionId, { id: `${this.id}:${type}`, type, title: type === "analyze_congestion_cause" ? "拥堵治理 · 候选方案" : type === "evaluate_signal_plan" ? "拥堵治理 · 推演对比" : "拥堵治理 · 决策结果",
-      receivedAt: Date.now(), toolName: "预设场景推演", unread: true, data: { type: "traffic-pi-mitigation", taskId: this.id, preset: true,
+      receivedAt: Date.now(), scenarioId: task.scenarioId, runId: task.runId, toolName: "预设场景推演", unread: true, data: { type: "traffic-pi-mitigation", taskId: this.id, preset: true, kind: task.kind, selectedId: task.selectedId, decision: task.decision, originalPlan: task.originalPlan,
         roadId: task.targetRoadId, simulationTime: task.context?.simulationTime, status: task.status, message: task.message,
         evidence: task.evidence, comparison: task.comparison, candidates: task.candidates, sourceDetection:task.sourceDetection, sourceNote } });
   }

@@ -43,6 +43,56 @@ cargo install wasm-bindgen-cli --version 0.2.88 --locked --root .next/wasm-tools
 
 真实治理复用右侧“当前治理”面板，预设模型仍使用带来源说明的独立弹窗。`get_signal_plan` 在治理画面可见时单请求轮询，约每次完成后 250ms 读取相位、剩余秒数与仿真时刻。原配时独立保存，两轮曲线使用各自每 5 秒的实际样本；方案应用需读取核对。暂停观察只在采样段结束后生效，不释放租约或延长执行时限。
 
-串行运行 `e2e/abstreet-signal-visual.mjs` 验证实际路口、相位变化、预览隔离、镜头与检查点恢复；`e2e/mitigation-workspace.mjs` 验证右侧授权、配时条、双轮曲线和不同视口。前者使用真实 WASM，后者使用受控仿真替身，不能互相替代。重庆含自适应相位的目标仍会如实结束诊断，不自动生成配时或转换控制类型。
+串行运行 `e2e/abstreet-signal-visual.mjs` 验证实际路口、相位变化、预览隔离、镜头与检查点恢复；`e2e/mitigation-workspace.mjs` 验证右侧授权、配时条、双轮曲线和不同视口。前者使用真实 WASM，后者使用受控仿真替身，不能互相替代。重庆含自适应相位的目标不自动生成配时或转换控制类型；统一治理继续检查路径诱导与需求延后。
 
 `e2e/abstreet-signal-workspace.mjs` 在隔离窗口临时设置固定配时，用真实 WASM 验证工作台内的实时读取、地图标记、暂停与取消，并保存 1719×889、1440×900、1280×720 页面截图。`e2e/abstreet-signal-trials.mjs` 以 5× 跑完两轮各 300 秒，每轮读取 61 个采样点，检查同起点时间对齐、候选读回及基准结束状态恢复；原始样本写入 `.next/signal-visual/real-trials.json`。这些测试不修改交付地图或需求。
+
+
+需求治理桥声明 `traffic-pi-demand-management-v1`：`mitigation_prepare_demand` 只读生成当前目标的候选；`mitigation_demand_preview` 显示代表路线及来源，不能替代授权；`mitigation_apply_demand` 仅使用当前租约和已准备候选；`mitigation_demand_status` 返回实际改道、延后、释放、跳过、未完成及等待代价。`mitigation_demand_audit` 是租约内只读核验接口，返回选中行程身份、原始计划、活动汽车位置和真实剩余路径，供回归测试核对连续性，不对 Agent 注册。
+
+在途普通汽车仅在当前车道安全状态且没有路口通行预留时替换剩余路径，保留汽车、人员、行程和目的地。正在过路口、换道或已进入目标道路的车辆不会被强制改道。未来汽车在原有 SpawnCar 路由生成时再次校验路线；不删除重生汽车。避让只用于选中行程，不修改全局路网；因引擎现有 avoid_roads 以 RoadID 表达，搜索保守地避让该道路双向，资格判定仍针对目标拥堵方向。绕行上限为原剩余路线的1.5倍且增加不超过3000米。
+
+无合法诱导车辆时检查后续300秒尚未出发的驾驶行程，原始 TripInfo.departure 保持不变，调度器只把选中 StartTrip 延后一次。同一人后续行程等待此前延后行程开始，新增等待计入代价；释放后仍由原引擎处理车辆、停车和后续行程约束。保留结果后停止新增控制，已经延后的出行继续释放；尚未全部释放时不能开启另一治理任务覆盖记录。取消从完整 Sim 检查点恢复调度、路线、策略、随机和需求。地图／需求二进制格式不变；新增字段只用于本轮运行时检查点，不提供跨版本 savestate 迁移。
+
+前端统一使用 `analyze_congestion_cause → evaluate_mitigation_plan → finalize_mitigation_trial`，验证与最终处置均需面板生成的授权。旧信号工具继续支持信号任务，不能用于需求治理。两轮各300秒、5×、每5秒采样；目标进口与原有关联进口按方向统计，新增受影响道路按双向全路段统计。道路通过量来自引擎驶入转向的普通汽车计数，排队等待车辆秒为采样梯形积分；额外距离是已应用路线的计划新增距离，包含尚未走完部分。两轮的未完成行程、未释放需求及出发等待均独立保存，不把局部排队减少等同于整体改善。
+
+验证命令（真实 WASM 与工作区测试须串行）：
+
+```powershell
+$env:TRAFFIC_PI_CANDIDATE='1'
+$env:TRAFFIC_PI_CANDIDATE_DIR='.next/abstreet-demand-release'
+node e2e/abstreet-demand-bridge.mjs
+node e2e/abstreet-demand-workspace.mjs
+```
+
+`abstreet-demand-bridge` 在独立重庆窗口检查道路37合法改道，并在独立边界需求测试窗口检查延后回退，包括原状态重跑、身份与位置连续、同起点双轮、实际数量、取消和保留后释放。延后测试复用典型高速资源作为无替代路线、车辆可用的引擎夹具，不开放工作台高速治理能力，也不修改交付路网。候选数量及改善取决于当前场景和时刻，并非保证道路37在所有时刻都有合法绕行。原始试验记录与截图写入 `.next/demand-validation/`，该目录是本地验收产物，不是构建依赖。
+
+未来需求初筛排除当前应有停放车辆但车辆不存在的行程；重庆合成需求中发现过此类原状态即会取消的出行。仍可能因后续引擎条件取消的行程单独计数，并包含在未完成量中，不记作完成或成功治理。
+
+
+## 单入口计量放行
+
+能力声明 `traffic-pi-entrance-metering-v1`。`mitigation_metering_observe` 找出直接进入目标方向的上游入口并保存起始准入计数，执行器在原规则下以5×观察60秒；`mitigation_prepare_metering` 使用普通汽车实际准入计数、结束车道占用生成候选，或按本次观测改选入口。缺少5辆保守空间、复合连续转向、流量不足5辆或结束占用达到80%的入口保留不支持原因。入口的道路方向／路口／转向与拥堵目标分别保存。
+
+`mitigation_metering_preview/apply/status` 仅在任务租约内工作。预览绘制源车道、进入转向与本轮设置的控流点，不改变许可；应用只能使用已准备的候选与相同仿真步数／时刻。`mitigation_metering_audit` 只供隔离测试，核对活动车辆身份、目的地、位置、剩余路径与实际准入记录，不注册给Agent。
+
+仿真源码 `sim/src/sim/metering.rs` 保存入口资格、计数、间隔、保护状态、实际准入和等待重试集合；`mechanics/intersection.rs` 在新转向请求的副作用之前检查间隔，未到时预约 `UpdateCar` 重试。真正通过原信号、冲突及空间检查后才消耗一次放行。已预留或在途连续转向豁免，不撤销许可。受控新请求不能通过原引擎的溢出逃生机制强行进入满载车道；基准轮不添加该限制。车道占用包含已占用及预留长度，任一达到80%解除额外间隔，全部低于60%恢复并重新等待一个间隔，不补发积攒额度。保护状态及调度器均在完整Sim检查点中。
+
+无合法配时后并列展示路径诱导／入口控流，二者均不可执行才进入需求延后。候选期间允许多种措施并存，执行由实际授权候选确定，旧信号工具不能执行控流。两轮各300秒，5×，每5秒采样；受控入口按方向统计，源共享车道及其他受影响道路同时入表。区域合计是所列道路范围内的等待、结束排队和道路通过辆次，不代表全网独立车辆数。
+
+取消／失败恢复任务起点。最终保留候选结束状态或恢复基准结束状态时，**两者都撤除临时控流**，唤醒间隔等待车辆，并恢复原播放状态与速度；保留按钮明确“保留本轮结束状态，控流到此结束”。地图、需求和车辆身份不通过控流改变。
+
+验证（与其他真实桥测试串行执行）：
+
+```powershell
+$env:TRAFFIC_PI_CANDIDATE='1'
+$env:TRAFFIC_PI_CANDIDATE_DIR='.next/abstreet-metering-candidate'
+node e2e/abstreet-metering-bridge.mjs
+node e2e/abstreet-metering-workspace.mjs
+node --test lib/entrance-metering.test.mjs
+```
+
+源码补丁包含入口控流实现和阈值／间隔Rust单元测试，构建仍使用上文固定工具链。场景二进制不变；运行时savestate不提供跨版本迁移。
+
+
+`node e2e/abstreet-metering-fixture.mjs` 使用独立窗口的高速边界需求作引擎夹具，检查多入口改选、真实排队、放行间隔及保留清理，不开放工作台高速治理。设置 `TRAFFIC_PI_METERING_SURGE=1` 时只在该窗口拦截需求为 `e2e/fixtures/metering-surge.bin`，验证80%保护触发及全部低于60%退出；不覆盖交付路网／需求。夹具生成代码保留在同一脚本：显式设置 `TRAFFIC_PI_TEST_CLI` 为按本补丁构建的 v0.3.49 cli.exe 后可重建到 `.next/metering-surge-fixture`。保留08:01之前的原需求，并在08:01–08:01:40每0.7秒添加同一西向入口OD的独立普通汽车，随后结束突发；平时运行此测试无需源码临时目录或CLI。

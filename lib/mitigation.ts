@@ -1,7 +1,7 @@
 export type Approach = {
   roadId: number; name: string; toIntersectionId: number; queueVehicles: number;
   currentWaitingSeconds: number; waitingAtIntersection: number; occupancy: number;
-  downstreamOccupancy: number; passedVehicles: number;
+  downstreamOccupancy: number; passedVehicles: number; scope?: "road-both-directions" | "entry-direction";
 };
 export type SignalPlan = {
   intersectionId: number; offsetSeconds: number; currentStage: number;
@@ -15,13 +15,23 @@ export type MitigationContext = {
   approaches: Approach[]; signal: SignalPlan | null; simulationTime: number;
   map: string; scene: string; randomSeed: number;
 };
-export type SignalCandidate = { id: string; title: string; intersectionId: number; durations: number[]; reason: string; impact: string };
-export type Observation = { simulationTime: number; approaches: Approach[]; currentStage: number | null };
-export type ApproachSummary = { roadId: number; name: string; meanQueue: number; maxQueue: number; waitingVehicleSeconds: number; passedVehicles: number; endQueue: number };
+export type MitigationKind = "signal_timing" | "reroute" | "departure_delay" | "entrance_metering";
+export type MeteringEntry = { id: string; roadId: number; intersectionId: number; name: string; laneIds: number[]; storageVehicles: number; observedVehicles: number; occupancy: number[]; reason: string; eligible: boolean };
+export type MeteringStatus = { entryId: string; simulationTime: number; baseline: boolean; intervalSeconds: number; remainingSeconds: number; admittedVehicles: number; exemptVehicles: number; upstreamQueue: number; occupancy: number[]; protection: boolean; protectionCount: number; protectionSeconds: number; protectionReason: string; waitingVehicles: number; blockedVehicles: number; state: string };
+export type MeteringPreparation = { entries: MeteringEntry[]; candidates: {id: string; kind: "entrance_metering"; entry: MeteringEntry; intervalSeconds: number; plannedVehiclesPerMinute: number; percentage: number; affectedRoadIds: number[]}[]; simulationTime: number; observationStart: number };
+export type DemandStatus = { kind: "reroute" | "departure_delay"; simulationTime: number; selectedVehicles: number; reroutedVehicles: number; postponedVehicles: number; releasedVehicles: number; pendingVehicles: number; skippedVehicles: number; completedTrips: number; unfinishedTrips: number; extraDistanceMeters: number; departureWaitingVehicleSeconds: number; cancelledTrips?: number; dependentWaitingVehicles?: number };
+export type SignalCandidate = { id: string; title: string; intersectionId: number; durations: number[]; reason: string; impact: string; kind?: MitigationKind; percentage?: number; delaySeconds?: number; eligibleCount?: number; selectedCount?: number; affectedRoadIds?: number[]; originalRoadIds?: number[]; alternativeRoadIds?: number[]; extraDistanceMeters?: number; sourcePoints?: [number, number][]; entry?: MeteringEntry; intervalSeconds?: number; plannedVehiclesPerMinute?: number };
+export type DemandPreparation = { roadId: number; intersectionId: number; simulationTime: number; reason: string; candidates: Omit<SignalCandidate,"title"|"durations"|"reason"|"impact"|"intersectionId">[] };
+export type Observation = { simulationTime: number; approaches: Approach[]; currentStage: number | null; demand?: DemandStatus | null; metering?: MeteringStatus | null };
+export type ApproachSummary = { roadId: number; name: string; meanQueue: number; maxQueue: number; waitingVehicleSeconds: number; passedVehicles: number; endQueue: number; scope?: Approach["scope"] };
 export type TrialComparison = { baseline: ApproachSummary[]; candidate: ApproachSummary[]; baselineSamples: Observation[]; candidateSamples: Observation[]; startTime: number; duration: number; selected: SignalCandidate; message: string };
-export const mitigationSteps = ["确认目标", "拥堵溯源", "选择方案", "基准验证", "方案验证", "效果对比"];
-export const mitigationTools = ["analyze_congestion_cause", "evaluate_signal_plan", "finalize_signal_trial"] as const;
+export const mitigationSteps = ["确认目标", "拥堵溯源", "选择方案", "原状态验证", "治理方案验证", "效果对比"];
+export const mitigationTools = ["analyze_congestion_cause", "evaluate_signal_plan", "finalize_signal_trial", "evaluate_mitigation_plan", "finalize_mitigation_trial"] as const;
 export function mitigationTool(name: string) { return mitigationTools.find(tool => name === tool || new RegExp(`^mcp_.+_${tool}_[a-f0-9]{12}$`).test(name)); }
+
+export function meteringCandidates(prepared: MeteringPreparation): SignalCandidate[] {
+  return prepared.candidates.map(plan=>({...plan, intersectionId:plan.entry.intersectionId,durations:[],title:`入口控流 · ${plan.intervalSeconds.toFixed(1)}秒间隔`,reason:`入口道路 ${plan.entry.roadId} → 目标方向，60秒观测通行 ${plan.entry.observedVehicles} 辆；按观测量 ${plan.percentage}% 设计，计划进入上限 ${plan.plannedVehiclesPerMinute.toFixed(1)} 辆/分钟，最短间隔 ${plan.intervalSeconds.toFixed(1)} 秒。`,impact:`每条受控车道保守容纳至少 ${plan.entry.storageVehicles} 辆；达到80%占用解除额外限制，全部低于60%恢复。共享车道和上游等待可能增加，实际效果由双轮验证。`}));
+}
 
 export function diagnose(context: MitigationContext, samples: Observation[]) {
   const target = samples.map(s => s.approaches.find(a => a.roadId === context.roadId)).filter((a): a is Approach => !!a);
@@ -71,6 +81,6 @@ export function summarizeObservations(samples: Observation[]): ApproachSummary[]
     }
     const end = last.approaches.find(a => a.roadId === approach.roadId)!;
     if (end.passedVehicles < approach.passedVehicles) throw new Error("通过车辆累计计数发生回退。");
-    return { roadId: approach.roadId, name: approach.name, meanQueue: integral / duration, maxQueue, waitingVehicleSeconds: integral, passedVehicles: end.passedVehicles - approach.passedVehicles, endQueue: end.queueVehicles };
+    return { roadId: approach.roadId, name: approach.name, meanQueue: integral / duration, maxQueue, waitingVehicleSeconds: integral, passedVehicles: end.passedVehicles - approach.passedVehicles, endQueue: end.queueVehicles, ...(approach.scope?{scope:approach.scope}:{}) };
   });
 }

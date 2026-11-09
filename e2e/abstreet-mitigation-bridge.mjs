@@ -27,11 +27,13 @@ try {
     const roadId = plan.stages.flatMap(s=>s.movements).find(m=>!m.crosswalk).fromRoadId;
     const executor = new MitigationExecutor(request, async roads => { await request("focus_on_road", {roadId:roads[0]}); });
     const diagnosis = await executor.execute("analyze_congestion_cause", {roadId}, "actual-city-diagnosis", "actual-city-call", new AbortController().signal);
-    assert.equal(diagnosis.status, "completed");
-    assert.equal(diagnosis.candidates.length, 0, "Unsupported shipped signal must not produce a fabricated candidate");
+    assert.ok(["completed","awaiting_selection"].includes(diagnosis.status));
+    assert.ok(diagnosis.candidates.every(c=>["reroute","departure_delay","entrance_metering"].includes(c.kind)), "Unsupported signal may only offer real demand alternatives");
     assert.match(diagnosis.evidence, /自适应|不足|阻塞|信号/);
-    assert.equal((await request("get_simulation_state")).simulationTime, initial.simulationTime);
-    console.log("PASS unmodified city diagnosis truthfully ends without executable candidates", diagnosis.evidence);
+    assert.equal((await request("get_simulation_state")).simulationTime, initial.simulationTime+(diagnosis.status==="awaiting_selection"?60:0));
+    await executor.cancel();
+    console.log("PASS unmodified city diagnosis truthfully selects signal or demand capability", diagnosis.kind);
+
   }
   if(plan.stages.some(s=>!s.fixed)) {
     // A disposable fixed-time fixture exercises validation without changing the shipped scenario.
