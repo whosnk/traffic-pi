@@ -1,12 +1,15 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A/B Street · Traffic Pi</title><link rel="stylesheet" href="./abstreet.css"><style>html,body{height:100%;margin:0;overflow:hidden}.widgetry-app .preloading{color:#333}</style></head>
-<body><div class="widgetry-app full-screen-widgetry-app" id="app"><div class="preloading"><h1>A/B Street</h1><p>正在加载本地仿真……</p></div></div>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A/B Street · Traffic Pi</title><link rel="stylesheet" href="./abstreet.css"><style>html,body{height:100%;margin:0;overflow:hidden;background:#000}.widgetry-app .preloading{display:none}</style></head>
+<body><div class="widgetry-app full-screen-widgetry-app" id="app"><div class="preloading"></div></div>
 <script type="module">
 const commands=[];const pending=new Map();
 window.trafficPiTakeCommand=()=>{const command=commands.shift();return command?JSON.stringify(command):null};
 window.trafficPiRespond=(id,payload,ok)=>{const item=pending.get(id);if(!item)return;pending.delete(id);item.cleanup();try{ok?item.resolve(JSON.parse(payload)):item.reject(new Error(payload))}catch(error){item.reject(error)}};
 window.trafficPiReady=()=>{if(window.trafficPi.ready)return;window.trafficPi.ready=true;if(location.hash==="#autoplay")void window.trafficPi.request("set_speed",{speedMultiplier:1}).then(()=>window.trafficPi.request("resume")).catch(error=>{document.querySelector(".preloading")?.append(String(error))})};
 window.trafficPiViewChanged=payload=>window.dispatchEvent(new CustomEvent("traffic-pi-view-change",{detail:JSON.parse(payload)}));
+window.trafficPiObjectSelected=payload=>window.dispatchEvent(new CustomEvent("traffic-pi-object-select",{detail:JSON.parse(payload)}));
+window.trafficPiStartupFailed=message=>{window.trafficPi.error=message};
+window.trafficPiSnapshot=(id,bytes)=>{const item=pending.get(id);if(!item)return;pending.delete(id);item.cleanup();item.resolve(new Uint8Array(bytes))};
 window.trafficPi={ready:false,request(action,params={},signal){return new Promise((resolve,reject)=>{
   const id=crypto.randomUUID();
   const cleanup=()=>{clearTimeout(timer);signal?.removeEventListener("abort",abort)};
@@ -20,5 +23,19 @@ window.trafficPi={ready:false,request(action,params={},signal){return new Promis
   // Wake winit without a gameplay key that could pause, slow down or pan the simulation.
   window.dispatchEvent(new Event("resize"));
 })}};
-import { ABStreet } from "./abstreet/abstreet.bundle.js";const app=new ABStreet("app");app.setAssetsBaseURL("./data");app.setAssetsAreGzipped(false);app.loadAndStart();
+import { ABStreet } from "./abstreet/abstreet.bundle.js";
+async function start(){
+  const snapshot=new URLSearchParams(location.search).get("--startup-snapshot");
+  if(snapshot){
+    const path=snapshot.replace("../data/","./data/");
+    const manifest=await fetch(path+".json").then(r=>{if(!r.ok)throw new Error("启动快照清单缺失，请选择完整初始化");return r.json()});
+    if(manifest.version!==1 || manifest.seed!==42 || manifest.time!==28800 || manifest.demandVersion!=="weekday-lite-v1-seed42" || manifest.snapshot!==snapshot)throw new Error("启动快照配置不匹配，请选择完整初始化");
+    const expectedDemand=location.search.slice(1).split("&")[0];
+    if(manifest.demand!==expectedDemand)throw new Error("启动快照需求不匹配");
+    const hash=async url=>{const r=await fetch(url);if(!r.ok)throw new Error("启动资源读取失败："+url);return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await r.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join("")};
+    await Promise.all([["./abstreet/wasm_pkg/game_bg.wasm",manifest.engineHash],[path,manifest.snapshotHash],[manifest.map.replace("../data/","./data/"),manifest.mapHash],[expectedDemand.replace("../data/","./data/"),manifest.demandHash]].map(async([url,expected])=>{if(await hash(url)!==expected)throw new Error("启动快照版本或文件校验失败："+url)}));
+  }
+  const app=new ABStreet("app");app.setAssetsBaseURL("./data");app.setAssetsAreGzipped(false);await app.loadAndStart();
+}
+start().catch(error=>window.trafficPiStartupFailed(String(error)));
 </script></body></html>

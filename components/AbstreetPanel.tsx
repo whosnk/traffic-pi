@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./AbstreetPanel.module.css";
 import { controlCurrentSimulation } from "@/lib/simulation-control";
-import { congestionRule } from "@/lib/congestion";
+import { congestionCategory } from "@/lib/congestion";
 import { congestionStore, useCongestionTask } from "@/lib/congestion-store";
 import { executeCongestion, type CongestionResult } from "@/lib/congestion-executor";
 import { TrafficWorkflow } from "./TrafficWorkflow";
@@ -17,8 +17,9 @@ import { MitigationScenario } from "@/lib/mitigation-scenario";
 import { abstreetScenarios, abstreetUrl, sceneIdentityMatches, scenarioActionReason, scenarioSwitchReason, type AbstreetScenario } from "@/lib/traffic-scenarios";
 import { abstreetRuntime, useAbstreetRuntime } from "@/lib/abstreet-runtime";
 import { TrafficReportButton } from "./TrafficReportButton";
+import { SimulationObjectPanel, type SelectedSimulationObject } from "./SimulationObjectPanel";
 
-type SimulationState = { busy?: boolean; map?: string; randomSeed?: number; paused: boolean; speedMultiplier: number; simulationTime: number; scene?: string; simulationClock?: string; capabilities?: string[] };
+type SimulationState = { busy?: boolean; taskLocked?:boolean; map?: string; randomSeed?: number; paused: boolean; speedMultiplier: number; simulationTime: number; scene?: string; simulationClock?: string; capabilities?: string[] };
 type ViewState = { width: number; height: number; moving: boolean; anchor?: { x: number; y: number } | null };
 
 
@@ -28,7 +29,8 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
   const [error, setError] = useState("");
   const runtime = useAbstreetRuntime();
   const sceneConfig = abstreetScenarios.find(item => item.id === runtime.scenarioId) ?? abstreetScenarios[0];
-  const simulationUrl = abstreetUrl(sceneConfig);
+  const [fullInitialization,setFullInitialization]=useState(false);
+  const simulationUrl = abstreetUrl(sceneConfig,false,fullInitialization);
   const [resourceRun, setResourceRun] = useState("");
   const pendingStart = useRef("");
   const switching = useRef(false);
@@ -53,6 +55,14 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
   const [following, setFollowing] = useState(true);
   const [viewResult, setViewResult] = useState<CongestionResult | null>(null);
+  const [selectedObject,setSelectedObject]=useState<SelectedSimulationObject|null>(null);
+  const [pageVisible,setPageVisible]=useState(true);
+  const visible=useRef(open);
+  visible.current=open&&pageVisible;
+  const anchorDirty=useRef(true);
+  const objectVersion=useRef(0);
+  const backgroundPause=useRef<{runId:string;resume:boolean}|null>(null);
+  const visibilityControl=useRef(Promise.resolve());
   const cameraVersion = useRef(0);
   const highwayOverview = useRef(true);
   const viewport = useRef<HTMLDivElement>(null);
@@ -86,6 +96,49 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
   const currentSession = useRef(sessionId);
   currentSession.current = sessionId;
   rawRequest.current = request;
+  const objectRequest=useCallback((action:string,params?:Record<string,unknown>,signal?:AbortSignal)=>{
+    if(abstreetRuntime.get().runId!==runtime.runId)return Promise.reject(new Error("对象详情属于旧运行批次，已停止操作。"));
+    return rawRequest.current(action,params,signal);
+  },[runtime.runId]);
+  const showObject=useCallback((kind:"road"|"intersection",id:number)=>{
+    if(mitigationStore.switchBlocked()){setError("治理任务进行中，请先完成方案授权或保留／恢复；对象详情不会覆盖当前操作。");return;}
+    const version=++objectVersion.current;
+    const selectedRun=runtime.runId;
+    setSelectedObject(null);
+    void rawRequest.current("set_intersection_origin_visualization",{enabled:false}).catch(()=>{});
+    void rawRequest.current("get_object_details",{kind,id}).then(value=>{
+      if(version!==objectVersion.current || abstreetRuntime.get().runId!==selectedRun)return;
+      setSelectedObject(value as SelectedSimulationObject);
+      onViewResults();
+      window.dispatchEvent(new Event("traffic-open-object"));
+    }).catch(error=>setError(String(error)));
+  },[onViewResults,runtime.runId]);
+  const showObjectRef=useRef(showObject);showObjectRef.current=showObject;
+  useEffect(()=>{const close=()=>{objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));};window.addEventListener("traffic-dismiss-object",close);return()=>window.removeEventListener("traffic-dismiss-object",close);},[]);
+  useEffect(()=>{anchorDirty.current=true;},[selectedRoad,size.width,size.height]);
+  useEffect(()=>{const change=()=>setPageVisible(!document.hidden);change();document.addEventListener("visibilitychange",change);return()=>document.removeEventListener("visibilitychange",change);},[]);
+  useEffect(()=>{
+    objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));
+  },[runtime.runId,sessionId,mitigationBusy]);
+  useEffect(()=>{
+    if(!bridgeReady || runtime.status!=="ready" || mitigationBusy || task?.status==="running" || controlBusy || mitigationStore.switchBlocked())return;
+    let stopped=false;
+    const runId=runtime.runId;
+    visibilityControl.current=visibilityControl.current.catch(()=>{}).then(async()=>{
+      if(stopped || abstreetRuntime.get().runId!==runId)return;
+      if(!open || !pageVisible){
+        if(backgroundPause.current?.runId===runId)return;
+        const state=await rawRequest.current("get_simulation_state") as SimulationState;
+        if(stopped || !abstreetRuntime.matches({runId,scenarioId:sceneConfig.id}) || mitigationStore.switchBlocked() || state.taskLocked || state.busy)return;
+        backgroundPause.current={runId,resume:!state.paused};
+        if(!state.paused){await rawRequest.current("pause");if(!stopped)setSimulation({...state,paused:true});}
+      }else if(backgroundPause.current?.runId===runId){
+        const previous=backgroundPause.current;backgroundPause.current=null;
+        if(previous.resume){const state=await rawRequest.current("resume") as SimulationState;if(!stopped)setSimulation(state);}
+      }
+    }).catch(error=>{if(!stopped)setError(`后台暂停／恢复失败：${String(error)}`);});
+    return()=>{stopped=true;};
+  },[open,pageVisible,bridgeReady,runtime.status,runtime.runId,sceneConfig.id,mitigationBusy,task?.status,controlBusy]);
   if (!executor.current) executor.current = new MitigationExecutor((action,params,signal)=>rawRequest.current(action,params,signal),async(roadIds,signal)=>{
     if(!taskAutoFollow.current)return;
     const task=mitigationStore.get(currentSession.current);
@@ -264,7 +317,7 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
     if (reason) { setError(reason); return; }
     if (window.confirm("切换或重新加载场景后，当前场景进度将重置；对话与历史结果保留。是否继续？")) void loadScene(next).catch(error => setError(String(error)));
   };
-  useEffect(() => { if (started && !abstreetRuntime.get().runId) abstreetRuntime.load(abstreetScenarios[0].id); }, [started]);
+  useEffect(() => { if (started && !abstreetRuntime.get().runId) {const id=new URLSearchParams(window.location.search).get("scenario");abstreetRuntime.load(abstreetScenarios.find(s=>s.id===id)?.id??abstreetScenarios[0].id);} }, [started]);
   useEffect(() => {
     if (!started || !runtime.runId) return;
     const controller = new AbortController();
@@ -309,7 +362,8 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
     async function sync() {
       try {
         const doc = viewport.current?.querySelector("iframe")?.contentDocument;
-        const win = doc?.defaultView as (Window & { trafficPi?: { ready: boolean } }) | null;
+        const win = doc?.defaultView as (Window & { trafficPi?: { ready: boolean; error?:string } }) | null;
+        if(win?.trafficPi?.error)throw new Error(win.trafficPi.error);
         if (doc && win?.trafficPi?.ready) {
           if (attached !== doc) {
             cleanupInput();
@@ -319,6 +373,7 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
             if (!sceneIdentityMatches(sceneConfig, state)) throw new Error(`场景身份不匹配：期望 ${sceneConfig.mapPath} / ${sceneConfig.scene}，收到 ${state.map ?? "未知地图"} / ${state.scene ?? "未知需求"}。`);
             const supported = state.capabilities?.includes("traffic-pi-ui-v1") ?? false;
             if (!supported) throw new Error("控制桥版本不兼容，请重新加载。");
+            if(!state.capabilities?.includes("traffic-pi-unified-objects-v1"))throw new Error("当前仿真包缺少统一对象详情接口，请更新成对的 JS/WASM 后重新加载。");
             ui.current.supported = supported;
             setSimulation(state);
             if (supported) await controlCurrentSimulation(doc, "set_native_ui", { enabled: ui.current.nativeUi }, controller.signal);
@@ -343,9 +398,12 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
             const pointerUp = () => { down = null; };
             const key = (event: KeyboardEvent) => { if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "-"].includes(event.key)) stop(); };
             doc.addEventListener("pointerdown", pointerDown, true); doc.addEventListener("pointermove", pointerMove, true); doc.addEventListener("pointerup", pointerUp, true); doc.addEventListener("wheel", stop, { passive: true, capture: true }); doc.addEventListener("keydown", key, true);
-            cleanupInput = () => { doc.removeEventListener("pointerdown", pointerDown, true); doc.removeEventListener("pointermove", pointerMove, true); doc.removeEventListener("pointerup", pointerUp, true); doc.removeEventListener("wheel", stop, true); doc.removeEventListener("keydown", key, true); };
+            const changed=()=>{anchorDirty.current=true;};
+            const selected=(event:Event)=>{const item=(event as CustomEvent<{kind:"road"|"intersection";id:number}>).detail;if((item.kind==="road"||item.kind==="intersection")&&Number.isInteger(item.id))showObjectRef.current(item.kind,item.id);};
+            win.addEventListener("traffic-pi-view-change",changed);win.addEventListener("traffic-pi-object-select",selected);
+            cleanupInput = () => {win.removeEventListener("traffic-pi-view-change",changed);win.removeEventListener("traffic-pi-object-select",selected); doc.removeEventListener("pointerdown", pointerDown, true); doc.removeEventListener("pointermove", pointerMove, true); doc.removeEventListener("pointerup", pointerUp, true); doc.removeEventListener("wheel", stop, true); doc.removeEventListener("keydown", key, true); };
           }
-          if (Date.now() - lastStateAt > 1500) {
+          if ((visible.current || mitigationStore.busy() || congestionStore.busy()) && Date.now() - lastStateAt > 3000) {
             const state = await controlCurrentSimulation(doc, "get_simulation_state", {}, controller.signal) as SimulationState;
             if (!stopped) {
               setSimulation(state);
@@ -361,7 +419,8 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
             }
             lastStateAt = Date.now();
           }
-          if (ui.current.supported && ui.current.roadId !== null) {
+          if (visible.current && anchorDirty.current && ui.current.supported && ui.current.roadId !== null) {
+            anchorDirty.current=false;
             const view = await controlCurrentSimulation(doc, "get_view_state", { roadId: ui.current.roadId }, controller.signal) as ViewState;
             if (!stopped && view.anchor) {
               const { x, y } = view.anchor;
@@ -370,7 +429,7 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
           }
         }
       } catch (error) { if (!stopped) { setError(String(error)); if (!attached) abstreetRuntime.update(runtime.runId, "failed", String(error)); } }
-      finally { if (!stopped) timer = setTimeout(() => { void sync(); }, 100); }
+      finally { if (!stopped) timer = setTimeout(() => { void sync(); }, attached ? visible.current ? 250 : 1500 : 200); }
     }
     void sync();
     return () => { stopped = true; controller.abort(); clearTimeout(timer); cleanupInput(); };
@@ -608,8 +667,8 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
       {error && <div className={styles.error} role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="关闭提示">×</button></div>}
       <div ref={viewport} className={styles.viewport}>
         {runtime.status === "failed" && <div className={styles.loadNotice} role="alert"><strong>场景加载失败</strong><p>{runtime.error}</p><button type="button" onClick={() => selectScene(sceneConfig)}>重试</button><button type="button" onClick={() => selectScene(abstreetScenarios[0])}>重新加载城市交通</button></div>}
-        {runtime.status === "loading" && <div className={styles.loading} role="status">正在加载{sceneConfig.name}，等待地图、需求与控制桥确认…</div>}
-        {started && !!runtime.runId && resourceRun === runtime.runId && runtime.status !== "failed" && <iframe key={runtime.runId} title="本地交通仿真" src={simulationUrl} allow="fullscreen" style={{ width: size.width / scale, height: size.height / scale, transform: `scale(${scale})`, transformOrigin: "top left" }} />}
+        {runtime.status === "failed" && sceneConfig.snapshot && !fullInitialization && <button type="button" className={styles.fullInitialization} onClick={()=>{setFullInitialization(true);void loadSceneRef.current(sceneConfig).catch(error=>setError(String(error)));}}>使用较慢的完整初始化（仍从08:00开始）</button>}
+        {started && !!runtime.runId && resourceRun === runtime.runId && runtime.status !== "failed" && <iframe key={runtime.runId} title="本地交通仿真" src={simulationUrl} allow="fullscreen" style={{ visibility:bridgeReady?"visible":"hidden", width: size.width / scale, height: size.height / scale, transform: `scale(${scale})`, transformOrigin: "top left" }} />}
         {!nativeUi && <>
           <div ref={hud} className={styles.mapHud}>
           <section className={styles.sceneControls} aria-label="场景与时间控制">
@@ -620,7 +679,7 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
             <small>{bridgeReady ? "控制已就绪" : "等待仿真接口就绪"}</small>
           </section>
           {city ? <TrafficWorkflow task={latestTask} onStart={startAnalysis} onView={()=>{if(sessionId)mitigationStore.panel(sessionId,true);if(!mitigation?.preset)onViewResults();}} onCancel={latestTask === mitigation ? cancelMitigation : () => { if (sessionId) congestionStore.cancel(sessionId, "用户已取消检测。"); }} /> : <section className={styles.sceneControls} aria-label="高速演示说明"><small>典型高速演示 · 合成路网与需求</small><strong>双向三车道 · 匝道汇入与驶出</strong><p>车辆由 A/B Street 实际运行。08:00 起以 1× 播放，需求持续至 08:32；不提供城市信号优化。</p></section>}
-          <section className={styles.overview} aria-label="当前任务概览">{!city ? <><small>高速运行概览</small><strong>{runtime.status === "ended" ? "本轮演示已结束" : simulation?.paused ? "已暂停" : bridgeReady ? "车辆运行中" : "准备高速场景"}</strong><span>主线直行 · 匝道汇入 · 驶出</span><span>固定需求 · 种子 42</span><small>本轮 {runtime.runId.slice(0,8)}</small></> : <><small>当前任务概览</small>{latestTask===mitigation && mitigation ? <><strong>{mitigation.round??(mitigation.kind==="reroute"?"路径诱导":mitigation.kind==="departure_delay"?"需求管控":mitigation.kind==="entrance_metering"?"入口控流":"拥堵溯源与治理")}</strong><span>目标道路 {mitigation.targetRoadId??"待确定"} · 路口 {mitigation.context?.intersectionId??"待确定"}</span><span>{mitigation.preset?mitigation.message:!mitigationBusy?"本轮采集已结束":mitigation.kind==="entrance_metering"?mitigation.meteringError??(mitigation.meteringStatus?`${mitigation.meteringStatus.state} · 放行 ${mitigation.meteringStatus.admittedVehicles} · 豁免 ${mitigation.meteringStatus.exemptVehicles} · 上游排队 ${mitigation.meteringStatus.upstreamQueue} · 保护${mitigation.meteringStatus.protection?"中":"关闭"} · 采样 ${mitigation.meteringStatus.simulationTime.toFixed(1)}s`:"等待控流状态"):mitigation.kind && mitigation.kind!=="signal_timing"?`实际改道 ${mitigation.demandStatus?.reroutedVehicles??0} 辆 · 延后 ${mitigation.demandStatus?.postponedVehicles??0} 辆 · 仍等待 ${mitigation.demandStatus?.pendingVehicles??0} 辆`:mitigation.status==="awaiting_selection"?"已暂停，等待选择治理方案":mitigation.signalError??(mitigation.liveSignal?`相位 ${mitigation.liveSignal.currentStage+1} · 剩余 ${mitigation.liveSignal.stageRemainingSeconds?.toFixed(1)??"未提供"}s`:"等待信号状态")}</span>{!mitigation.preset && mitigation.planApplied && <small>新方案已生效 · 已核对</small>}{mitigation.observations.at(-1) && <span>{mitigation.preset?"模型排队":"当前排队"} {mitigation.observations.at(-1)?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.queueVehicles??"未提供"} 辆 · {!mitigation.preset && mitigation.round && `${mitigation.round}通过 ${Math.max(0,(mitigation.observations.at(-1)?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.passedVehicles??0)-(mitigation.observations[0]?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.passedVehicles??0))} 辆 · `}{mitigation.preset?"模型时刻":"采样"} {mitigation.observations.at(-1)!.simulationTime.toFixed(0)}s</span>}<button type="button" onClick={()=>{if(sessionId)mitigationStore.panel(sessionId,true);if(!mitigation?.preset)onViewResults();}}>查看治理详情</button><button type="button" disabled={!mitigation.targetRoadId} onClick={()=>{taskAutoFollow.current=true;setFollowing(true);void (mitigation.preset || mitigation.kind && mitigation.kind!=="signal_timing"?focus(mitigation.targetRoadId!):focusSignal()).catch(error=>setError(String(error)));}}>定位目标道路</button></> : <><strong>{result ? `${result.roads.length} 处疑似拥堵` : task?.status === "running" ? "正在采集与分析" : "暂无检测结果"}</strong>
+          <section className={styles.overview} aria-label="当前任务概览">{!city ? <><small>高速运行概览</small><strong>{runtime.status === "ended" ? "本轮演示已结束" : simulation?.paused ? "已暂停" : bridgeReady ? "车辆运行中" : "准备高速场景"}</strong><span>主线直行 · 匝道汇入 · 驶出</span><span>固定需求 · 种子 42</span><small>本轮 {runtime.runId.slice(0,8)}</small></> : <><small>当前任务概览</small>{latestTask===mitigation && mitigation ? <><strong>{mitigation.round??(mitigation.kind==="reroute"?"路径诱导":mitigation.kind==="departure_delay"?"需求管控":mitigation.kind==="entrance_metering"?"入口控流":"拥堵溯源与治理")}</strong><span>目标道路 {mitigation.targetRoadId??"待确定"} · 路口 {mitigation.context?.intersectionId??"待确定"}</span><span>{mitigation.preset?mitigation.message:!mitigationBusy?"本轮采集已结束":mitigation.kind==="entrance_metering"?mitigation.meteringError??(mitigation.meteringStatus?`${mitigation.meteringStatus.state} · 放行 ${mitigation.meteringStatus.admittedVehicles} · 豁免 ${mitigation.meteringStatus.exemptVehicles} · 上游排队 ${mitigation.meteringStatus.upstreamQueue} · 保护${mitigation.meteringStatus.protection?"中":"关闭"} · 采样 ${mitigation.meteringStatus.simulationTime.toFixed(1)}s`:"等待控流状态"):mitigation.kind && mitigation.kind!=="signal_timing"?`实际改道 ${mitigation.demandStatus?.reroutedVehicles??0} 辆 · 延后 ${mitigation.demandStatus?.postponedVehicles??0} 辆 · 仍等待 ${mitigation.demandStatus?.pendingVehicles??0} 辆`:mitigation.status==="awaiting_selection"?"已暂停，等待选择治理方案":mitigation.signalError??(mitigation.liveSignal?`相位 ${mitigation.liveSignal.currentStage+1} · 剩余 ${mitigation.liveSignal.stageRemainingSeconds?.toFixed(1)??"未提供"}s`:"等待信号状态")}</span>{!mitigation.preset && mitigation.planApplied && <small>新方案已生效 · 已核对</small>}{mitigation.observations.at(-1) && <span>{mitigation.preset?"模型排队":"当前排队"} {mitigation.observations.at(-1)?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.queueVehicles??"未提供"} 辆 · {!mitigation.preset && mitigation.round && `${mitigation.round}通过 ${Math.max(0,(mitigation.observations.at(-1)?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.passedVehicles??0)-(mitigation.observations[0]?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.passedVehicles??0))} 辆 · `}{mitigation.preset?"模型时刻":"采样"} {mitigation.observations.at(-1)!.simulationTime.toFixed(0)}s</span>}<button type="button" onClick={()=>{if(sessionId)mitigationStore.panel(sessionId,true);if(!mitigation?.preset)onViewResults();}}>查看治理详情</button><button type="button" disabled={!mitigation.targetRoadId} onClick={()=>{taskAutoFollow.current=true;setFollowing(true);void (mitigation.preset || mitigation.kind && mitigation.kind!=="signal_timing"?focus(mitigation.targetRoadId!):focusSignal()).catch(error=>setError(String(error)));}}>定位目标道路</button></> : <><strong>{result ? `${result.roads.length} 处排队道路` : task?.status === "running" ? "正在采集与分析" : "暂无检测结果"}</strong>
             {result ? <><span>道路 {roadIndex >= 0 ? roadIndex + 1 : "—"} / {result.roads.length} · 样本 {result.sampledRoadCount} 条</span><small>采集于 {new Date(result.metricsCollectedAt).toLocaleTimeString()}</small>{viewResult && viewResult.metricsCollectedAt !== task?.result?.metricsCollectedAt && <button type="button" onClick={() => { setViewResult(null); setSelectedRoad(null); }}>历史检测 · 返回最新</button>}{!result.roads.length && <span>当前未发现符合筛选条件的道路</span>}{result.roads.length > 0 && <button type="button" onClick={() => { setFollowing(true); void focus(road?.roadId ?? result.roads[0].roadId).catch(error => setError(String(error))); }}>定位当前道路</button>}</> : <span>通过对话或技能卡片开始分析</span>}
             {result && <div className={styles.overviewActions}><button type="button" onClick={onViewResults}>查看分析结果</button></div>}</>}
           </>}</section>
@@ -631,7 +690,7 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
             <p>{mitigation?.preset?"模型时刻":"采集仿真时刻"} {mitigation!.context!.simulationTime.toFixed(0)} 秒</p><p>{mitigation!.evidence || mitigation!.message}</p>
             <button type="button" onClick={()=>{if(sessionId)mitigationStore.panel(sessionId,true);if(!mitigation?.preset)onViewResults();}}>查看溯源与方案</button>
           </ObjectDetails> : road && anchor && <ObjectDetails label="道路详情" title={road.name && road.name !== "???" ? road.name : `道路 ${road.roadId}`} subtitle={`道路 ${road.roadId} · ${roadIndex + 1} / ${result!.roads.length}`} anchor={{ x: anchor.x * size.width, y: anchor.y * size.height }} bounds={size} safeTop={safeTop} onClose={() => setSelectedRoad(null)}>
-            <span className={styles.severity} data-level={road.level}>{road.level === "critical" ? "红色" : road.level === "severe" ? "橙色" : "黄色"} · 疑似拥堵</span>
+            <span className={styles.severity} data-level={road.level}>{road.level === "critical" ? "红色" : road.level === "severe" ? "橙色" : "黄色"} · {congestionCategory(road)}</span>
             <dl><div><dt>排队车辆</dt><dd>{road.queueVehicles} 辆</dd></div><div><dt>平均车速</dt><dd>{road.meanVehicleSpeedKph.toFixed(1)} km/h</dd></div><div><dt>平均累计延误</dt><dd>{Number.isFinite(road.meanVehicleDelaySeconds) ? `${road.meanVehicleDelaySeconds!.toFixed(1)} 秒` : "未提供"}</dd></div><div><dt>车辆流量</dt><dd>{Number.isFinite((road as {flowVehiclesPerHour?: number}).flowVehiclesPerHour) ? `${(road as {flowVehiclesPerHour?: number}).flowVehiclesPerHour} 辆/小时` : "未提供"}</dd></div></dl>
             <small>采集于 {new Date(result!.metricsCollectedAt).toLocaleTimeString()} · 历史行程平均车速，非瞬时测速 · 接口样本 {result!.sampledRoadCount} 条道路</small>
             <button type="button" disabled={mitigationBusy || task?.status==="running"} onClick={()=>{if(!startMitigation(sessionId,road.roadId,undefined,result))setError("Agent 正忙，请等待当前任务结束后重试。");}}>分析缓解方案</button>
@@ -676,12 +735,12 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
           </>}
         </div>
         <div className={styles.moreActions}>
-          {!nativeUi && <button type="button" disabled={!bridgeReady || mitigationBusy} onClick={async () => { try { await request("set_native_ui", { enabled: true }); setNativeUi(true); setError(""); } catch (error) { setError(String(error)); } }}>更多 · 原生界面</button>}
-          <a href={abstreetUrl(sceneConfig, true)} target="_blank" rel="noopener noreferrer">独立打开</a>
+          <a href={abstreetUrl(sceneConfig, true)+(sessionId?`&session=${encodeURIComponent(sessionId)}`:"")} target="_blank" rel="noopener noreferrer">独立打开</a>
           <button type="button" onClick={async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { setError("当前浏览器无法切换全屏，可使用独立打开。"); } }}>切换全屏</button>
         </div>
       </div>
-      <footer className={styles.footer}><span>{city ? congestionRule : "Traffic Pi 合成路网与需求 · A/B Street v0.3.49 · 车辆供给至 08:32"}</span><span>共享本地实例 · 收起不暂停</span></footer>
+      <footer className={styles.footer}><span>{city ? "轻量需求 · 80,004人 / 160,008行程 · 30%人员完整行程链 · 种子42 · 公交计划不变" : "Traffic Pi 合成路网与需求 · A/B Street v0.3.49 · 车辆供给至 08:32"}</span><span>无任务时离开自动暂停 · 返回恢复</span></footer>
     </section>
+    {open && selectedObject && !mitigationBusy && <SimulationObjectPanel object={selectedObject} request={objectRequest} onSelect={showObject} onClose={()=>{objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));}}/>}
   </>;
 }

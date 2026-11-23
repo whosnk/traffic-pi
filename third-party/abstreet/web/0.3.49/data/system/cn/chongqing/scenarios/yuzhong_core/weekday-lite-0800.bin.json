@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "demandVersion": "weekday-lite-v1-seed42",
+  "seed": 42,
+  "time": 28800,
+  "retention": 0.3,
+  "people": 80004,
+  "trips": 160008,
+  "originalPeople": 266683,
+  "originalTrips": 533366,
+  "map": "../data/system/cn/chongqing/maps/yuzhong_core.bin",
+  "demand": "../data/system/cn/chongqing/scenarios/yuzhong_core/weekday-lite.bin",
+  "snapshot": "../data/system/cn/chongqing/scenarios/yuzhong_core/weekday-lite-0800.bin",
+  "engineHash": "99a49207f1370fce012a9ce66d08334fa27aeff72213f934f406951c65fe8ef4",
+  "mapHash": "00fcbc19fdd3e09e8364e59398ce825e1ed83c4dd6f71370f2c4caca79186542",
+  "demandHash": "53f3917083cd4da7f1a87618ffe8b6e2c416e1267f27ecc49755e7be0ed67433",
+  "snapshotHash": "8712b3bee19ae71bd69fc0a090ea3676030d9f5a0a390b7ad335e8e76f5445ac",
+  "state": {
+    "activeAgents": 1838,
+    "busy": false,
+    "capabilities": [
+      "traffic-pi-ui-v1",
+      "traffic-pi-mitigation-v1",
+      "traffic-pi-signal-visual-v1",
+      "traffic-pi-demand-management-v1",
+      "traffic-pi-entrance-metering-v1",
+      "traffic-pi-intersection-origins-v1",
+      "traffic-pi-unified-objects-v1",
+      "traffic-pi-startup-snapshot-v1"
+    ],
+    "demandProfile": "30% people, full trip chains; seed42; unchanged buses",
+    "map": "../data/system/cn/chongqing/maps/yuzhong_core.bin",
+    "paused": true,
+    "population": 80004,
+    "randomSeed": 42,
+    "scenario": "weekday-lite",
+    "scene": "weekday-lite",
+    "simulationClock": "08:00:00 AM",
+    "simulationTime": 28800,
+    "speedMultiplier": 1,
+    "taskLocked": false,
+    "vehicles": {
+      "bicycles": 19,
+      "buses": 0,
+      "cars": 667
+    }
+  }
+}

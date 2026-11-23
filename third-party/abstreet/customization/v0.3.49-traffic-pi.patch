@@ -85,8 +85,501 @@ index 3cc7fa1..f7f9c42 100644
          bincode::deserialize(raw.contents()).map_err(|err| err.into())
      } else if path.starts_with(&path_player("")) {
          let string = read_local_storage(&path)?;
+diff --git a/apps/game/src/common/mod.rs b/apps/game/src/common/mod.rs
+index 6b47137..dfa2c3c 100644
+--- a/apps/game/src/common/mod.rs
++++ b/apps/game/src/common/mod.rs
+@@ -43,6 +43,14 @@ impl CommonState {
+         app: &mut App,
+         ctx_actions: &mut dyn ContextualActions,
+     ) -> Option<Transition> {
++        if crate::traffic_pi::custom_ui() {
++            self.info_panel = None;
++            self.cached_actions.clear();
++            if let Some(id) = app.primary.current_selection.clone() {
++                if app.per_obj.left_click(ctx, "查看对象详情") { crate::traffic_pi::select_object(app, id); }
++            }
++            return None;
++        }
+         if let Some(t) = CommonState::debug_actions(ctx, app) {
+             return Some(t);
+         }
+@@ -90,7 +98,12 @@ impl CommonState {
+         None
+     }
+ 
++    pub fn draw_origins(&self, g: &mut GfxCtx) {
++        if let Some(ref info) = self.info_panel { info.draw_origins(g); }
++    }
++
+     pub fn draw(&self, g: &mut GfxCtx, app: &App) {
++        if crate::traffic_pi::custom_ui() { return; }
+         let keys = if let Some(ref info) = self.info_panel {
+             info.draw(g, app);
+             info.active_keys()
+diff --git a/apps/game/src/info/intersection.rs b/apps/game/src/info/intersection.rs
+index 5e7faca..edeb59e 100644
+--- a/apps/game/src/info/intersection.rs
++++ b/apps/game/src/info/intersection.rs
+@@ -18,10 +18,8 @@ use crate::info::{
+ };
+ 
+ pub fn info(ctx: &EventCtx, app: &App, details: &mut Details, id: IntersectionID) -> Widget {
+-    Widget::custom_col(vec![
+-        header(ctx, app, details, id, Tab::IntersectionInfo(id)),
+-        info_body(ctx, app, id).tab_body(ctx),
+-    ])
++    let _ = details;
++    info_body(ctx, app, id).padding(12).bg(ctx.style().section_bg)
+ }
+ 
+ fn info_body(ctx: &EventCtx, app: &App, id: IntersectionID) -> Widget {
+@@ -42,7 +40,7 @@ fn info_body(ctx: &EventCtx, app: &App, id: IntersectionID) -> Widget {
+     for r in road_names {
+         txt.add_line(format!("  {}", r));
+     }
+-    rows.push(txt.into_widget(ctx));
++    rows.push(txt.wrap_to_pixels(ctx, panel_width(ctx) - 64.0).into_widget(ctx));
+ 
+     if app.opts.dev {
+         rows.push(
+@@ -63,16 +61,8 @@ pub fn traffic(
+     id: IntersectionID,
+     opts: &DataOptions,
+ ) -> Widget {
+-    Widget::custom_col(vec![
+-        header(
+-            ctx,
+-            app,
+-            details,
+-            id,
+-            Tab::IntersectionTraffic(id, opts.clone()),
+-        ),
+-        traffic_body(ctx, app, id, opts).tab_body(ctx),
+-    ])
++    let _ = details;
++    traffic_body(ctx, app, id, opts).padding(12).bg(ctx.style().section_bg)
+ }
+ 
+ fn traffic_body(ctx: &mut EventCtx, app: &App, id: IntersectionID, opts: &DataOptions) -> Widget {
+@@ -123,16 +113,8 @@ pub fn delay(
+     opts: &DataOptions,
+     fan_chart: bool,
+ ) -> Widget {
+-    Widget::custom_col(vec![
+-        header(
+-            ctx,
+-            app,
+-            details,
+-            id,
+-            Tab::IntersectionDelay(id, opts.clone(), fan_chart),
+-        ),
+-        delay_body(ctx, app, id, opts, fan_chart).tab_body(ctx),
+-    ])
++    let _ = details;
++    delay_body(ctx, app, id, opts, fan_chart).padding(12).bg(ctx.style().section_bg)
+ }
+ 
+ fn delay_body(
+@@ -167,10 +149,8 @@ pub fn current_demand(
+     details: &mut Details,
+     id: IntersectionID,
+ ) -> Widget {
+-    Widget::custom_col(vec![
+-        header(ctx, app, details, id, Tab::IntersectionDemand(id)),
+-        current_demand_body(ctx, app, id).tab_body(ctx),
+-    ])
++    let _ = details;
++    current_demand_body(ctx, app, id).padding(12).bg(ctx.style().section_bg)
+ }
+ 
+ fn current_demand_body(ctx: &mut EventCtx, app: &App, id: IntersectionID) -> Widget {
+@@ -272,14 +252,8 @@ pub fn arrivals(
+     id: IntersectionID,
+     opts: &DataOptions,
+ ) -> Widget {
++    let _ = details;
+     Widget::custom_col(vec![
+-        header(
+-            ctx,
+-            app,
+-            details,
+-            id,
+-            Tab::IntersectionArrivals(id, opts.clone()),
+-        ),
+         throughput(
+             ctx,
+             app,
+@@ -287,7 +261,7 @@ pub fn arrivals(
+             move |_| app.primary.sim.all_arrivals_at_border(id),
+             opts,
+         )
+-        .tab_body(ctx),
++        .padding(12).bg(ctx.style().section_bg),
+     ])
+ }
+ 
+@@ -297,10 +271,8 @@ pub fn traffic_signal(
+     details: &mut Details,
+     id: IntersectionID,
+ ) -> Widget {
+-    Widget::custom_col(vec![
+-        header(ctx, app, details, id, Tab::IntersectionTrafficSignal(id)),
+-        traffic_signal_body(ctx, app, id).tab_body(ctx),
+-    ])
++    let _ = details;
++    traffic_signal_body(ctx, app, id).padding(12).bg(ctx.style().section_bg)
+ }
+ 
+ fn traffic_signal_body(ctx: &mut EventCtx, app: &App, id: IntersectionID) -> Widget {
+@@ -437,16 +409,8 @@ pub fn problems(
+     id: IntersectionID,
+     opts: &ProblemOptions,
+ ) -> Widget {
+-    Widget::custom_col(vec![
+-        header(
+-            ctx,
+-            app,
+-            details,
+-            id,
+-            Tab::IntersectionProblems(id, opts.clone()),
+-        ),
+-        problems_body(ctx, app, id, opts).tab_body(ctx),
+-    ])
++    let _ = details;
++    problems_body(ctx, app, id, opts).padding(12).bg(ctx.style().section_bg)
+ }
+ 
+ fn problems_body(
+@@ -475,7 +439,11 @@ fn problems_body(
+     Widget::col(rows)
+ }
+ 
+-fn header(
++pub fn panel_width(ctx: &EventCtx) -> f64 {
++    (ctx.canvas.window_width * 0.34).min(560.0)
++}
++
++pub fn header(
+     ctx: &EventCtx,
+     app: &App,
+     details: &mut Details,
+@@ -490,15 +458,16 @@ fn header(
+         format!("Border #{}", id.0)
+     } else {
+         match i.control {
+-            IntersectionControl::Signed | IntersectionControl::Uncontrolled => {
+-                format!("{} (Stop signs)", id)
++            IntersectionControl::Signed => {
++                format!("交叉口 #{} · 停车让行", id.0)
+             }
+-            IntersectionControl::Signalled => format!("{} (Traffic signals)", id),
+-            IntersectionControl::Construction => format!("{} (under construction)", id),
++            IntersectionControl::Uncontrolled => format!("交叉口 #{} · 无信号控制", id.0),
++            IntersectionControl::Signalled => format!("交叉口 #{} · 交通信号控制", id.0),
++            IntersectionControl::Construction => format!("交叉口 #{} · 施工中", id.0),
+         }
+     };
+     rows.push(Widget::row(vec![
+-        Line(label).small_heading().into_widget(ctx),
++        Text::from(Line(label).small_heading()).wrap_to_pixels(ctx, panel_width(ctx) - 114.0).into_widget(ctx),
+         header_btns(ctx),
+     ]));
+ 
+@@ -511,6 +480,9 @@ fn header(
+                 Tab::IntersectionProblems(id, ProblemOptions::new()),
+             ),
+         ];
++        if app.primary.map.get_name().map == "yuzhong_core" && !i.is_border() {
++            tabs.push(("车辆来源", Tab::IntersectionOrigins(id, Some(300), true)));
++        }
+         if i.is_traffic_signal() {
+             tabs.push((
+                 "Delay",
+@@ -530,3 +502,60 @@ fn header(
+ 
+     Widget::custom_col(rows)
+ }
++
++pub fn origins(ctx: &EventCtx, app: &App, details: &mut Details, id: IntersectionID, window: Option<usize>, show: bool) -> Widget {
++    let summary = app.primary.sim.intersection_origins(id, window, &app.primary.map);
++    let _ = details;
++    let width = panel_width(ctx) - 64.0;
++    let mut rows = vec![
++        Text::from(format!("采样时刻：{}", app.primary.sim.time().ampm_tostring())).into_widget(ctx),
++        Widget::dropdown(ctx, "来源统计窗口", window, vec![
++            widgetry::Choice::new("最近5个仿真分钟", Some(300)),
++            widgetry::Choice::new("最近15个仿真分钟", Some(900)),
++            widgetry::Choice::new("本轮累计", None),
++        ]),
++        Toggle::checkbox(ctx, "显示来源线路", None, show),
++        Text::from(Line(format!("实际通过：{} 辆次", summary.total_passages)).small_heading()).into_widget(ctx),
++    ];
++    if let Some(since) = summary.recording_since {
++        rows.push(Text::from(format!("记录起点：{}", (Time::START_OF_DAY + Duration::seconds(since)).ampm_tostring())).into_widget(ctx));
++    }
++    if summary.truncated {
++        rows.push(Text::from("记录量已达上限，仅显示保留下来的窗口记录；累计统计仍完整。").wrap_to_pixels(ctx, width).into_widget(ctx));
++    } else if !summary.complete {
++        rows.push(Text::from("尚未记录完整窗口，仅统计记录起点之后的实际通过辆次。").wrap_to_pixels(ctx, width).into_widget(ctx));
++    }
++    if summary.sources.is_empty() {
++        rows.push(Text::from("当前时间窗口暂无可统计的车辆").wrap_to_pixels(ctx, width).into_widget(ctx));
++    } else {
++        for (rank, source) in summary.sources.iter().enumerate() {
++            let road = app.primary.map.get_r(map_model::RoadID(source.road_id));
++            let mut text = Text::from(Line(format!("{} · 上游交叉口 #{}", rank + 1, source.upstream_intersection_id)).fg(origin_color(rank)));
++            let name = road.get_name(app.opts.language.as_ref());
++            text.add_line(format!("{} · 道路 #{} → #{}", if name == "???" || name.is_empty() { "未命名道路" } else { &name }, source.road_id, id.0));
++            text.add_line(format!("{} 辆次 · {:.1}%", source.count, source.share * 100.0));
++            rows.push(text.wrap_to_pixels(ctx, width).into_widget(ctx));
++        }
++    }
++    rows.push(Text::from("统计汽车（含公交）实际驶入路口的通过辆次。同车再次经过另计；不含正在接近或仅计划经过的车辆。").wrap_to_pixels(ctx, width).into_widget(ctx));
++    rows.push(Text::from("上游交叉口是进入道路的拓扑起点，不代表车辆实际经过该路口。仅有直接来源记录，未追踪完整历史路径；来源流量不等于拥堵原因。").wrap_to_pixels(ctx, width).into_widget(ctx));
++    Widget::col(rows).padding(12).bg(app.cs.inner_panel_bg)
++}
++
++fn origin_color(rank: usize) -> Color {
++    Color::hex(["#259e92", "#448bc4", "#d49a3d", "#8977bb", "#6e9f59"][rank % 5])
++}
++
++pub fn origin_geometry(app: &App, summary: &sim::OriginSummary) -> GeomBatch {
++    let mut batch = GeomBatch::new();
++    let id = IntersectionID(summary.intersection_id);
++    for (rank, source) in summary.sources.iter().enumerate() {
++        if let Some(lane) = app.primary.map.get_i(id).incoming_lanes.iter().map(|l| app.primary.map.get_l(*l)).find(|l| l.id.road.0 == source.road_id && format!("{:?}", l.dir) == source.direction && matches!(l.lane_type, map_model::LaneType::Driving | map_model::LaneType::Bus)) {
++            batch.push(origin_color(rank).alpha(0.48), lane.lane_center_pts.make_arrow(Distance::meters(1.0 + 2.0 * source.share), ArrowCap::Triangle));
++        }
++    }
++    if !summary.sources.is_empty() {
++        batch.push(Color::hex("#259e92").alpha(0.7), app.primary.map.get_i(id).polygon.to_outline(Distance::meters(0.8)));
++    }
++    batch
++}
+diff --git a/apps/game/src/info/mod.rs b/apps/game/src/info/mod.rs
+index 8a1173a..05d37a7 100644
+--- a/apps/game/src/info/mod.rs
++++ b/apps/game/src/info/mod.rs
+@@ -14,7 +14,7 @@ use sim::{
+ use widgetry::mapspace::{ToggleZoomed, ToggleZoomedBuilder};
+ use widgetry::tools::open_browser;
+ use widgetry::{
+-    Color, EventCtx, GfxCtx, Key, Line, LinePlot, Outcome, Panel, PlotOptions, Series, Text,
++    Color, EventCtx, GfxCtx, Key, Line, LinePlot, Outcome, Panel, PanelDims, PlotOptions, Series, Text,
+     TextExt, Toggle, Widget,
+ };
+ 
+@@ -27,7 +27,7 @@ use crate::sandbox::{dashboards, GameplayMode, SandboxMode, TimeWarpScreen};
+ 
+ mod building;
+ mod debug;
+-mod intersection;
++pub(crate) mod intersection;
+ mod lane;
+ mod parking_lot;
+ mod person;
+@@ -39,6 +39,8 @@ pub struct InfoPanel {
+     time: Time,
+     is_paused: bool,
+     panel: Panel,
++    heading: Option<Panel>,
++    origin_draw: Option<widgetry::Drawable>,
+ 
+     draw_extra: ToggleZoomed,
+     tooltips: Vec<(Polygon, Text, (TripID, Time))>,
+@@ -83,6 +85,7 @@ pub enum Tab {
+     IntersectionArrivals(IntersectionID, DataOptions),
+     IntersectionTrafficSignal(IntersectionID),
+     IntersectionProblems(IntersectionID, ProblemOptions),
++    IntersectionOrigins(IntersectionID, Option<usize>, bool),
+ 
+     LaneInfo(LaneID),
+     LaneDebug(LaneID),
+@@ -133,6 +136,7 @@ impl Tab {
+                     }
+                 }
+                 "problems" => Tab::IntersectionProblems(i, ProblemOptions::new()),
++                "origins" => if app.primary.map.get_name().map == "yuzhong_core" && !app.primary.map.get_i(i).is_border() { Tab::IntersectionOrigins(i, Some(300), true) } else { Tab::IntersectionInfo(i) },
+                 _ => unreachable!(),
+             },
+             ID::Building(b) => match app.session.info_panel_tab["bldg"] {
+@@ -222,6 +226,7 @@ impl Tab {
+             | Tab::IntersectionDemand(i)
+             | Tab::IntersectionArrivals(i, _)
+             | Tab::IntersectionTrafficSignal(i)
++            | Tab::IntersectionOrigins(i, _, _)
+             | Tab::IntersectionProblems(i, _) => Some(ID::Intersection(*i)),
+             Tab::LaneInfo(l)
+             | Tab::LaneDebug(l)
+@@ -231,6 +236,11 @@ impl Tab {
+     }
+ 
+     fn changed_settings(&self, c: &Panel) -> Option<Tab> {
++        if let Tab::IntersectionOrigins(id, window, show) = self {
++            let new_window = c.dropdown_value("来源统计窗口");
++            let new_show = c.is_checked("显示来源线路");
++            return if *window != new_window || *show != new_show { Some(Tab::IntersectionOrigins(*id, new_window, new_show)) } else { None };
++        }
+         // Avoid an occasionally expensive clone.
+         match self {
+             Tab::IntersectionTraffic(_, _)
+@@ -297,6 +307,7 @@ impl Tab {
+             Tab::IntersectionArrivals(_, _) => ("intersection", "arrivals"),
+             Tab::IntersectionTrafficSignal(_) => ("intersection", "traffic signal"),
+             Tab::IntersectionProblems(_, _) => ("intersection", "problems"),
++            Tab::IntersectionOrigins(_, _, _) => ("intersection", "origins"),
+             Tab::LaneInfo(_) => ("lane", "info"),
+             Tab::LaneDebug(_) => ("lane", "debug"),
+             Tab::LaneTraffic(_, _) => ("lane", "traffic"),
+@@ -341,6 +352,13 @@ impl InfoPanel {
+             can_jump_to_time: ctx_actions.gameplay_mode().can_jump_to_time(),
+         };
+ 
++        let heading = if let Some(ID::Intersection(id)) = tab.to_id(app) {
++            let content = intersection::header(ctx, app, &mut details, id, tab.clone());
++            Some(Panel::new_builder(content.force_width(intersection::panel_width(ctx)).padding(12).bg(app.cs.panel_bg))
++                .aligned(PANEL_PLACEMENT.0, widgetry::VerticalAlignment::Percent(if crate::traffic_pi::custom_ui() { 0.34 } else { 0.20 }))
++                .dims_width(PanelDims::MaxPercent(0.4))
++                .build_custom(ctx))
++        } else { None };
+         let (header_and_tabs, main_tab) = match tab {
+             Tab::PersonTrips(p, ref mut open) => (
+                 person::trips(ctx, app, &mut details, p, open, ctx_actions.is_paused()),
+@@ -391,6 +409,9 @@ impl InfoPanel {
+                 intersection::problems(ctx, app, &mut details, i, opts),
+                 false,
+             ),
++            Tab::IntersectionOrigins(i, window, show) => (
++                intersection::origins(ctx, app, &mut details, i, window, show), false,
++            ),
+             Tab::LaneInfo(l) => (lane::info(ctx, app, &mut details, l), true),
+             Tab::LaneDebug(l) => (lane::debug(ctx, app, &mut details, l), false),
+             Tab::LaneTraffic(l, ref opts) => {
+@@ -483,15 +504,27 @@ impl InfoPanel {
+             }
+         }
+ 
++        let content = Widget::col(col).bg(app.cs.panel_bg).padding(12);
++        let panel_builder = Panel::new_builder(if heading.is_some() { content.force_width(intersection::panel_width(ctx)) } else { content });
++        let panel = if let Some(ref heading) = heading {
++            panel_builder
++                .aligned(PANEL_PLACEMENT.0, widgetry::VerticalAlignment::Below(heading.panel_rect().y2))
++                .dims_width(PanelDims::MaxPercent(0.4))
++                .dims_height(PanelDims::MaxPercent((if crate::traffic_pi::custom_ui() { 0.54 } else { 0.68 } - heading.panel_dims().height / ctx.canvas.window_height).max(0.15)))
++                .build_custom(ctx)
++        } else {
++            panel_builder.aligned_pair(PANEL_PLACEMENT).exact_size_percent(30, 60).build_custom(ctx)
++        };
++        let origin_draw = if let Tab::IntersectionOrigins(id, window, true) = tab {
++            Some(ctx.upload(intersection::origin_geometry(app, &app.primary.sim.intersection_origins(id, window, &app.primary.map))))
++        } else { None };
+         InfoPanel {
+             tab,
+             time: app.primary.sim.time(),
+             is_paused: ctx_actions.is_paused(),
+-            panel: Panel::new_builder(Widget::col(col).bg(app.cs.panel_bg).padding(16))
+-                .aligned_pair(PANEL_PLACEMENT)
+-                // TODO Some headings are too wide.. Intersection #xyz (Traffic signals)
+-                .exact_size_percent(30, 60)
+-                .build_custom(ctx),
++            panel,
++            heading,
++            origin_draw,
+             draw_extra: details.draw_extra.build(ctx),
+             tooltips: details.tooltips,
+             hyperlinks: details.hyperlinks,
+@@ -534,7 +567,7 @@ impl InfoPanel {
+         }
+ 
+         // Live update?
+-        if app.primary.sim.time() != self.time || ctx_actions.is_paused() != self.is_paused {
++        if app.primary.sim.time() != self.time || ctx_actions.is_paused() != self.is_paused || ctx.input.is_window_resized() {
+             let mut new = InfoPanel::new(ctx, app, self.tab.clone(), ctx_actions);
+             new.panel.restore(ctx, &self.panel);
+             *self = new;
+@@ -542,7 +575,9 @@ impl InfoPanel {
+         }
+ 
+         let maybe_id = self.tab.to_id(app);
+-        match self.panel.event(ctx) {
++        let header_outcome = self.heading.as_mut().map(|p| p.event(ctx)).unwrap_or(Outcome::Nothing);
++        let outcome = if matches!(header_outcome, Outcome::Nothing) { self.panel.event(ctx) } else { header_outcome };
++        match outcome {
+             Outcome::Clicked(action) => {
+                 if let Some(new_tab) = self.hyperlinks.get(&action).cloned() {
+                     let mut new = InfoPanel::new(ctx, app, new_tab, ctx_actions);
+@@ -653,8 +688,9 @@ impl InfoPanel {
+     }
+ 
+     pub fn draw(&self, g: &mut GfxCtx, _: &App) {
+-        self.panel.draw(g);
+         self.draw_extra.draw(g);
++        self.panel.draw(g);
++        if let Some(ref heading) = self.heading { heading.draw(g); }
+         if let Some(pt) = g.canvas.get_cursor_in_map_space() {
+             for (poly, txt, _) in &self.tooltips {
+                 if poly.contains_pt(pt) {
+@@ -665,6 +701,10 @@ impl InfoPanel {
+         }
+     }
+ 
++    pub fn draw_origins(&self, g: &mut GfxCtx) {
++        if let Some(ref draw) = self.origin_draw { g.redraw(draw); }
++    }
++
+     pub fn active_keys(&self) -> &Vec<Key> {
+         &self.cached_actions
+     }
+@@ -787,15 +827,25 @@ fn problem_count<F: Fn(&Analytics) -> Vec<(ProblemType, Vec<(Time, usize)>)>>(
+         }
+     }
+ 
+-    let mut plot_opts = PlotOptions::filterable();
+-    plot_opts.disabled = opts.disabled_series();
+-    Widget::col(vec![
+-        Line(title).small_heading().into_widget(ctx),
+-        LinePlot::new_widget(ctx, title, series, plot_opts, app.opts.units),
+-    ])
+-    .padding(10)
+-    .bg(app.cs.inner_panel_bg)
+-    .outline(ctx.style().section_outline)
++    let disabled = opts.disabled_series();
++    let any_data = series.iter().filter(|s| !disabled.contains(&s.label)).any(|s| s.pts.iter().any(|(_, count)| *count > 0));
++    let mut rows = vec![Line(title).small_heading().into_widget(ctx)];
++    for problem in ProblemType::all() {
++        rows.push(Toggle::colored_checkbox(ctx, problem.name(), color_for_problem_type(app, problem), !opts.disabled_types.contains(&problem)));
++    }
++    if any_data {
++        let maximum = series.iter().filter(|s| !disabled.contains(&s.label)).flat_map(|s| s.pts.iter().map(|(_, value)| *value)).max().unwrap_or(0).max(2);
++        let plot_opts = PlotOptions {
++            max_y: Some(maximum + maximum % 2),
++            disabled,
++            dims: Some(widgetry::ScreenDims::new(intersection::panel_width(ctx) - 120.0, (ctx.canvas.window_height * 0.16).clamp(110.0, 170.0))),
++            ..Default::default()
++        };
++        rows.push(LinePlot::compact_time_series(ctx, title, series, plot_opts, app.opts.units));
++    } else {
++        rows.push(Text::from("当前时段或筛选下暂无交通问题记录").wrap_to_pixels(ctx, intersection::panel_width(ctx) - 64.0).into_widget(ctx));
++    }
++    Widget::evenly_spaced_col(2, rows).padding(8).bg(app.cs.inner_panel_bg).outline(ctx.style().section_outline)
+ }
+ 
+ fn make_tabs(
+@@ -824,7 +874,10 @@ fn make_tabs(
+         hyperlinks.insert(name.to_string(), link);
+     }
+ 
+-    Widget::row(row).margin_above(16)
++    if current_tab.variant().0 == "intersection" {
++        Widget::row(row).flex_wrap_no_inner_spacing(ctx, geom::Percent::int(30))
++            .force_width(intersection::panel_width(ctx) - 24.0).margin_above(8)
++    } else { Widget::row(row).margin_above(16) }
+ }
+ 
+ fn header_btns(ctx: &EventCtx) -> Widget {
 diff --git a/apps/game/src/lib.rs b/apps/game/src/lib.rs
-index eea38b3..6505edf 100644
+index eea38b3..a18fa42 100644
 --- a/apps/game/src/lib.rs
 +++ b/apps/game/src/lib.rs
 @@ -38,6 +38,7 @@ mod pregame;
@@ -97,6 +590,67 @@ index eea38b3..6505edf 100644
  
  pub fn main() {
      let settings = Settings::new("A/B Street");
+@@ -59,6 +60,8 @@ struct Args {
+     /// Start the simulation at this time
+     #[structopt(long = "time", parse(try_from_str = Duration::parse))]
+     start_time: Option<Duration>,
++    #[structopt(long)]
++    startup_snapshot: Option<String>,
+     /// Load the map at this path as a secondary debug map to compare to the main one
+     #[structopt(long = "diff")]
+     diff_map: Option<String>,
+@@ -129,6 +132,7 @@ struct Setup {
+     initialize_tutorial: bool,
+     center_camera: Option<String>,
+     start_time: Option<Duration>,
++    startup_snapshot: Option<String>,
+     diff_map: Option<String>,
+     mode: Mode,
+ }
+@@ -174,6 +178,7 @@ fn run(mut settings: Settings) {
+         initialize_tutorial: false,
+         center_camera: args.cam,
+         start_time: args.start_time,
++        startup_snapshot: args.startup_snapshot,
+         diff_map: args.diff_map,
+         mode: if args.tutorial_intro {
+             Mode::TutorialIntro
+@@ -513,6 +518,22 @@ fn finish_app_setup(
+         return vec![TitleScreen::new_state(ctx, app)];
+     }
+ 
++    if let Some(path) = setup.startup_snapshot {
++        let expected = match setup.mode {
++            Mode::Gameplay(GameplayMode::PlayScenario(_, ref name, _)) => name.clone(),
++            _ => panic!("Startup snapshot requires an explicit scenario"),
++        };
++        return vec![TitleScreen::new_state(ctx, app), widgetry::tools::FileLoader::<App, crate::traffic_pi::StartupSnapshot>::new_state(ctx, path, Box::new(move |_, app, _, loaded| {
++            match loaded.and_then(|snapshot| snapshot.restore(app, &expected)) {
++                Ok(()) => Transition::Replace(SandboxMode::start_from_savestate(app)),
++                Err(error) => {
++                    crate::traffic_pi::startup_failed(&error.to_string());
++                    Transition::Replace(Box::new(StartupFailed))
++                }
++            }
++        }))];
++    }
++
+     let state = if let Some(ss) = savestate {
+         app.primary.sim = ss;
+         SandboxMode::start_from_savestate(app)
+@@ -587,6 +608,12 @@ fn finish_app_setup(
+ #[cfg(target_arch = "wasm32")]
+ use wasm_bindgen::prelude::*;
+ 
++struct StartupFailed;
++impl State<App> for StartupFailed {
++    fn event(&mut self, _: &mut EventCtx, _: &mut App) -> Transition<App> { Transition::Keep }
++    fn draw(&self, g: &mut widgetry::GfxCtx, _: &App) { g.clear(widgetry::Color::BLACK); }
++}
++
+ #[cfg(target_arch = "wasm32")]
+ #[wasm_bindgen(js_name = "run")]
+ pub fn run_wasm(root_dom_id: String, assets_base_url: String, assets_are_gzipped: bool) {
 diff --git a/apps/game/src/sandbox/gameplay/play_scenario.rs b/apps/game/src/sandbox/gameplay/play_scenario.rs
 index e06b857..ae19a76 100644
 --- a/apps/game/src/sandbox/gameplay/play_scenario.rs
@@ -111,7 +665,7 @@ index e06b857..ae19a76 100644
                  "change map" => {
                      let scenario = self.scenario_name.clone();
 diff --git a/apps/game/src/sandbox/mod.rs b/apps/game/src/sandbox/mod.rs
-index fa0fb78..8487351 100644
+index fa0fb78..59958ae 100644
 --- a/apps/game/src/sandbox/mod.rs
 +++ b/apps/game/src/sandbox/mod.rs
 @@ -46,6 +46,7 @@ pub struct SandboxMode {
@@ -159,15 +713,18 @@ index fa0fb78..8487351 100644
              if let Outcome::Clicked(x) = tp.event(ctx) {
                  match x.as_ref() {
                      "back" => {
-@@ -221,6 +225,7 @@ impl State<App> for SandboxMode {
+@@ -221,6 +225,10 @@ impl State<App> for SandboxMode {
      }
  
      fn draw(&self, g: &mut GfxCtx, app: &App) {
++        if !app.opts.minimal_controls {
++            if let Some(ref common) = self.controls.common { common.draw_origins(g); }
++        }
 +        self.traffic_pi.draw(g, app);
          if let Some(ref l) = app.primary.layer {
              l.draw(g, app);
          }
-@@ -231,21 +236,21 @@ impl State<App> for SandboxMode {
+@@ -231,21 +239,21 @@ impl State<App> for SandboxMode {
              } else {
                  CommonState::draw_osd(g, app);
              }
@@ -193,7 +750,7 @@ index fa0fb78..8487351 100644
              self.gameplay.draw(g, app);
          }
      }
-@@ -651,6 +656,7 @@ impl State<App> for SandboxLoader {
+@@ -651,6 +659,7 @@ impl State<App> for SandboxLoader {
                          gameplay_mode: self.mode.clone(),
                          recalc_unzoomed_agent: None,
                          last_cs: app.opts.color_scheme,
@@ -248,10 +805,10 @@ index 9131302..4a2d7cc 100644
  }
 diff --git a/apps/game/src/traffic_mitigation.rs b/apps/game/src/traffic_mitigation.rs
 new file mode 100644
-index 0000000..a883904
+index 0000000..ba7a47b
 --- /dev/null
 +++ b/apps/game/src/traffic_mitigation.rs
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,230 @@
 +struct TaskCheckpoint {
 +    sim: Vec<u8>,
 +    signals: Vec<ControlTrafficSignal>,
@@ -276,6 +833,7 @@ index 0000000..a883904
 +        let checkpoint = self.task_checkpoints.get(name).context("Task checkpoint not found")?;
 +        for signal in &checkpoint.signals { app.primary.map.incremental_edit_traffic_signal(signal.clone()); }
 +        app.primary.sim = abstutil::from_binary(&checkpoint.sim)?;
++        self.origin_cache.borrow_mut().take();
 +        self.originals = checkpoint.originals.clone();
 +        // The savestate contains the signal controller and scheduler state.
 +        panel.pause(ctx, app);
@@ -483,10 +1041,10 @@ index 0000000..a883904
 +}
 diff --git a/apps/game/src/traffic_pi.rs b/apps/game/src/traffic_pi.rs
 new file mode 100644
-index 0000000..0a6c86b
+index 0000000..2a94df9
 --- /dev/null
 +++ b/apps/game/src/traffic_pi.rs
-@@ -0,0 +1,871 @@
+@@ -0,0 +1,966 @@
 +use std::collections::BTreeMap;
 +
 +use anyhow::{bail, Context, Result};
@@ -499,7 +1057,7 @@ index 0000000..0a6c86b
 +use crate::app::App;
 +use crate::sandbox::{SpeedSetting, TimePanel};
 +
-+thread_local! { static CUSTOM_UI: std::cell::Cell<bool> = std::cell::Cell::new(false); }
++thread_local! { static CUSTOM_UI: std::cell::Cell<bool> = std::cell::Cell::new(cfg!(target_arch = "wasm32")); }
 +pub fn custom_ui() -> bool {
 +    CUSTOM_UI.with(|value| value.get())
 +}
@@ -517,6 +1075,12 @@ index 0000000..0a6c86b
 +    fn ready();
 +    #[wasm_bindgen(js_namespace = window, js_name = trafficPiViewChanged)]
 +    fn view_changed(payload: &str);
++    #[wasm_bindgen(js_namespace = window, js_name = trafficPiObjectSelected)]
++    fn object_selected(payload: &str);
++    #[wasm_bindgen(js_namespace = window, js_name = trafficPiStartupFailed)]
++    pub fn startup_failed(message: &str);
++    #[wasm_bindgen(js_namespace = window, js_name = trafficPiSnapshot)]
++    fn snapshot_bytes(id: &str, bytes: &[u8]);
 +}
 +#[cfg(not(target_arch = "wasm32"))]
 +fn take_command() -> Option<String> {
@@ -528,6 +1092,33 @@ index 0000000..0a6c86b
 +fn ready() {}
 +#[cfg(not(target_arch = "wasm32"))]
 +fn view_changed(_: &str) {}
++#[cfg(not(target_arch = "wasm32"))]
++fn object_selected(_: &str) {}
++#[cfg(not(target_arch = "wasm32"))]
++pub fn startup_failed(_: &str) {}
++#[cfg(not(target_arch = "wasm32"))]
++fn snapshot_bytes(_: &str, _: &[u8]) {}
++
++#[derive(serde::Serialize, serde::Deserialize)]
++pub struct StartupSnapshot {
++    version: String, map: String, scene: String, seed: u64, sim: Sim,
++}
++impl StartupSnapshot {
++    pub fn restore(self, app: &mut App, expected: &str) -> Result<()> {
++        if self.version != "traffic-pi-lite-1" || self.map != app.primary.map.get_name().path() || self.scene != expected || self.seed != app.primary.current_flags.sim_flags.rng_seed || self.sim.time() != Time::START_OF_DAY + Duration::hours(8) { bail!("启动快照版本、场景、需求、种子或时刻不匹配，请使用完整初始化"); }
++        app.primary.sim = self.sim;
++        Ok(())
++    }
++}
++pub fn select_object(_app: &App, id: crate::ID) {
++    let value = match id {
++        crate::ID::Lane(l) => json!({"kind":"road","id":l.road.0}),
++        crate::ID::Road(r) => json!({"kind":"road","id":r.0}),
++        crate::ID::Intersection(i) => json!({"kind":"intersection","id":i.0}),
++        _ => return,
++    };
++    object_selected(&value.to_string());
++}
 +
 +struct Camera {
 +    from: (f64, f64, f64),
@@ -564,6 +1155,8 @@ index 0000000..0a6c86b
 +    task_seen: Option<instant::Instant>,
 +    task_checkpoints: BTreeMap<String, TaskCheckpoint>,
 +    signal_visual: Option<(IntersectionID, Option<usize>)>,
++    origin_visual: Option<(IntersectionID, Option<usize>)>,
++    origin_cache: std::cell::RefCell<Option<(String, widgetry::Drawable)>>,
 +    demand_prepared: Option<sim::DemandPreparation>,
 +    demand_visual: Option<sim::DemandCandidate>,
 +    metering_prepared: Option<sim::MeteringPreparation>,
@@ -624,6 +1217,7 @@ index 0000000..0a6c86b
 +            self.custom_ui = custom_ui();
 +            self.initialized = true;
 +        }
++        app.primary.sim.start_intersection_origins_if_needed();
 +        ready();
 +        if self.task_seen.map(|at| at.elapsed().as_secs() > 30).unwrap_or(false) {
 +            self.signal_visual = None;
@@ -716,7 +1310,7 @@ index 0000000..0a6c86b
 +    fn state(&self, app: &App, panel: &TimePanel) -> Value {
 +        json!({"simulationTime":seconds(app),"paused":panel.is_paused(),"speedMultiplier":panel.traffic_pi_speed(),
 +            "map":app.primary.map.get_name().path(),"scene":app.primary.sim.get_run_name(),"scenario":app.primary.sim.get_run_name(),"randomSeed":app.primary.current_flags.sim_flags.rng_seed,"simulationClock":app.primary.sim.time().ampm_tostring(),
-+            "capabilities":["traffic-pi-ui-v1","traffic-pi-mitigation-v1","traffic-pi-signal-visual-v1","traffic-pi-demand-management-v1","traffic-pi-entrance-metering-v1"],"busy":self.advance.is_some(),"taskLocked":self.task_owner.is_some()})
++            "capabilities":["traffic-pi-ui-v1","traffic-pi-mitigation-v1","traffic-pi-signal-visual-v1","traffic-pi-demand-management-v1","traffic-pi-entrance-metering-v1","traffic-pi-intersection-origins-v1","traffic-pi-unified-objects-v1","traffic-pi-startup-snapshot-v1"],"population":app.primary.sim.num_ppl().0,"activeAgents":app.primary.sim.num_active_agents(),"vehicles":json!({"cars":app.primary.sim.num_commuters_vehicles().sov_drivers,"buses":app.primary.sim.num_commuters_vehicles().buses,"bicycles":app.primary.sim.num_commuters_vehicles().cyclists}),"demandProfile":if app.primary.sim.get_run_name()=="weekday-lite" {"30% people, full trip chains; seed42; unchanged buses"} else {"original demand"},"busy":self.advance.is_some(),"taskLocked":self.task_owner.is_some()})
 +    }
 +
 +    fn roads(&self, app: &App, selected: Option<Vec<usize>>) -> Result<Vec<Value>> {
@@ -882,7 +1476,7 @@ index 0000000..0a6c86b
 +        if action.starts_with("mitigation_") && action != "mitigation_context" {
 +            return self.task_command(ctx, app, panel, action, p).map(Some);
 +        }
-+        let read_or_camera = ["get_simulation_state", "get_view_state", "get_road_metrics", "get_intersection_metrics", "get_signal_plan", "mitigation_context", "cancel_camera", "focus_on_road", "focus_on_intersection", "set_signal_visualization", "fit_roads", "global_view", "zoom_view"].contains(&action);
++        let read_or_camera = ["get_object_details", "get_simulation_state", "get_view_state", "get_road_metrics", "get_intersection_metrics", "get_signal_plan", "mitigation_context", "cancel_camera", "focus_on_road", "focus_on_intersection", "set_signal_visualization", "get_intersection_origins", "set_intersection_origin_visualization", "fit_roads", "global_view", "zoom_view"].contains(&action);
 +        if self.task_owner.is_some() && !read_or_camera && self.task_owner.as_deref() != p["leaseId"].as_str() { bail!("Signal trial active: time and signal controls are locked"); }
 +        if self.advance.is_some()
 +            && !read_or_camera
@@ -890,6 +1484,49 @@ index 0000000..0a6c86b
 +            bail!("Simulation is advancing; wait for completion");
 +        }
 +        let value = match action {
++            "export_startup_snapshot" => {
++                if !panel.is_paused() || self.task_owner.is_some() { bail!("Snapshot requires an idle paused simulation"); }
++                let bytes = abstutil::to_binary(&StartupSnapshot {version:"traffic-pi-lite-1".into(), map:app.primary.map.get_name().path(), scene:app.primary.sim.get_run_name().to_string(), seed:app.primary.current_flags.sim_flags.rng_seed, sim:app.primary.sim.clone()});
++                snapshot_bytes(cmd["id"].as_str().unwrap(), &bytes);
++                json!({"bytes":bytes.len()})
++            }
++            "get_object_details" => {
++                let id = index(p,"id")?;
++                if p["kind"].as_str() == Some("road") {
++                    let r = app.primary.map.maybe_get_r(RoadID(id)).context("Road does not exist")?;
++                    json!({"kind":"road","id":id,"name":r.get_name(app.opts.language.as_ref()),"lengthMeters":r.center_pts.length().inner_meters(),"lanes":r.lanes.len(),"intersections":[r.src_i.0,r.dst_i.0],"metrics":self.roads(app,Some(vec![id]))?,"simulationTime":seconds(app)})
++                } else {
++                    let i = app.primary.map.maybe_get_i(IntersectionID(id)).context("Intersection does not exist")?;
++                    json!({"kind":"intersection","id":id,"roads":i.roads.iter().map(|r|json!({"id":r.0,"name":app.primary.map.get_r(*r).get_name(app.opts.language.as_ref())})).collect::<Vec<_>>(),"signalized":app.primary.map.maybe_get_traffic_signal(i.id).is_some(),"simulationTime":seconds(app)})
++                }
++            }
++            "get_intersection_origins" | "set_intersection_origin_visualization" => {
++                if action == "set_intersection_origin_visualization" && p["enabled"].as_bool() == Some(false) {
++                    self.origin_visual = None;
++                    json!({"enabled":false})
++                } else {
++                    if app.primary.map.get_name().map != "yuzhong_core" { bail!("车辆来源分析本轮仅支持重庆城市场景"); }
++                    let id = IntersectionID(index(p, "intersectionId")?);
++                    app.primary.map.maybe_get_i(id).context("Intersection does not exist")?;
++                    let window = match p.get("windowSeconds") {
++                        None => Some(300),
++                        Some(Value::Null) => None,
++                        Some(value) if value.as_u64() == Some(300) => Some(300),
++                        Some(value) if value.as_u64() == Some(900) => Some(900),
++                        _ => bail!("windowSeconds must be 300, 900 or null (cumulative)"),
++                    };
++                    if action == "set_intersection_origin_visualization" {
++                        if p["enabled"].as_bool() != Some(true) { bail!("Missing enabled"); }
++                        self.origin_visual = Some((id, window));
++                    }
++                    let summary = app.primary.sim.intersection_origins(id, window, &app.primary.map);
++                    let mut value = serde_json::to_value(summary)?;
++                    value["enabled"] = json!(self.origin_visual == Some((id, window)));
++                    value["countDefinition"] = json!("实际驶入目标路口转向的汽车（含公交）通过辆次；相同车辆再次经过另计，不含接近车辆、规划路线、骑行或轨道车辆");
++                    value["historyAvailable"] = json!(false);
++                    value
++                }
++            }
 +            "set_signal_visualization" => {
 +                if self.task_owner.is_some() && self.task_owner.as_deref() != p["leaseId"].as_str() { bail!("Task lease mismatch"); }
 +                if p["enabled"].as_bool() == Some(false) {
@@ -917,7 +1554,9 @@ index 0000000..0a6c86b
 +                self.state(app, panel)
 +            }
 +            "resume" => {
-+                panel.resume(ctx, app, SpeedSetting::Realtime);
++                let speed = panel.traffic_pi_speed();
++                let setting = if speed == 5.0 { SpeedSetting::Fast } else if speed == 30.0 { SpeedSetting::Faster } else if speed == 3600.0 { SpeedSetting::Fastest } else { SpeedSetting::Realtime };
++                panel.resume(ctx, app, setting);
 +                self.state(app, panel)
 +            }
 +            "faster" | "set_speed" => {
@@ -1291,6 +1930,20 @@ index 0000000..0a6c86b
 +    }
 +
 +    pub fn draw(&self, g: &mut GfxCtx, app: &App) {
++        if let Some((id, window)) = self.origin_visual {
++            let key = format!("{}:{:?}:{}", id.0, window, app.primary.sim.time().inner_seconds().floor());
++            let mut cache = self.origin_cache.borrow_mut();
++            if cache.as_ref().map(|(old,_)|old.split_once('|').map(|(prefix,_)|prefix != key).unwrap_or(true)).unwrap_or(true) {
++                let summary = app.primary.sim.intersection_origins(id, window, &app.primary.map);
++                let signature = format!("{}:{:?}:{}",id.0,window,serde_json::to_string(&summary.sources).unwrap());
++                // Reuse geometry between data changes; a second key stores the source distribution.
++                let full_key = format!("{}|{}",key,signature);
++                let unchanged = cache.as_ref().map(|(old,_)|old.split_once('|').map(|(_,s)|s == signature).unwrap_or(false)).unwrap_or(false);
++                if unchanged { cache.as_mut().unwrap().0 = full_key; }
++                else { *cache = Some((full_key, g.upload(crate::info::intersection::origin_geometry(app, &summary)))); }
++            }
++            if let Some((_,draw)) = cache.as_ref() { g.redraw(draw); }
++        }
 +        if let Some(plan)=&self.demand_visual {
 +            let route_width=Distance::meters((5.0/g.canvas.cam_zoom).max(2.0));
 +            let marker_radius=Distance::meters((6.0/g.canvas.cam_zoom).max(3.0));
@@ -1358,6 +2011,45 @@ index 0000000..0a6c86b
 +        }
 +    }
 +}
+diff --git a/cli/src/main.rs b/cli/src/main.rs
+index f5afa26..0841679 100644
+--- a/cli/src/main.rs
++++ b/cli/src/main.rs
+@@ -24,6 +24,13 @@ use abstutil::Timer;
+ #[derive(StructOpt)]
+ #[structopt(name = "abcli", about = "The A/B Street multi-tool")]
+ enum Command {
++    /// Retain a seeded 30% sample of whole people, without changing bus service.
++    LightweightScenario {
++        #[structopt(long)]
++        input: String,
++        #[structopt(long)]
++        output: String,
++    },
+     /// Print a binary map or scenario file as JSON
+     DumpJSON {
+         #[structopt()]
+@@ -246,6 +253,20 @@ async fn main() -> Result<()> {
+     // Short implementations can stay in this file, but please split larger subcommands to their
+     // own module.
+     match Command::from_args() {
++        Command::LightweightScenario { input, output } => {
++            use rand::{SeedableRng, seq::SliceRandom};
++            let mut scenario: synthpop::Scenario = abstio::maybe_read_binary(input, &mut Timer::throwaway())?;
++            let original_people = scenario.people.len();
++            let original_trips: usize = scenario.people.iter().map(|p| p.trips.len()).sum();
++            let mut chosen: Vec<usize> = (0..original_people).collect();
++            chosen.shuffle(&mut rand_xorshift::XorShiftRng::seed_from_u64(42));
++            chosen.truncate(original_people * 30 / 100);
++            let chosen: std::collections::BTreeSet<_> = chosen.into_iter().collect();
++            scenario.people = scenario.people.into_iter().enumerate().filter_map(|(i,p)| if chosen.contains(&i) { Some(p) } else { None }).collect();
++            scenario.scenario_name = "weekday-lite".to_string();
++            println!("people {} -> {}; trips {} -> {}; seed 42; bus selection unchanged", original_people, scenario.people.len(), original_trips, scenario.people.iter().map(|p| p.trips.len()).sum::<usize>());
++            abstio::write_binary(output, &scenario);
++        },
+         Command::DumpJSON { path } => dump_json(path),
+         Command::RandomScenario {
+             rng_seed,
 diff --git a/importer/src/lib.rs b/importer/src/lib.rs
 index db07fc6..b69d2c5 100644
 --- a/importer/src/lib.rs
@@ -1413,15 +2105,16 @@ index 6bd8066..f9377b0 100644
  synthpop = { path = "../synthpop" }
  
 diff --git a/sim/src/lib.rs b/sim/src/lib.rs
-index a93acd2..705f0ab 100644
+index a93acd2..569b594 100644
 --- a/sim/src/lib.rs
 +++ b/sim/src/lib.rs
-@@ -51,6 +51,8 @@ pub use self::sim::{
+@@ -51,6 +51,9 @@ pub use self::sim::{
      count_parked_cars_per_bldg, rand_dist, AgentProperties, AlertHandler, DelayCause, Sim,
      SimCallback, SimOptions,
  };
 +pub use self::sim::demand::{DemandCandidate, DemandPreparation};
 +pub use self::sim::metering::{MeteringCandidate, MeteringPreparation};
++pub use self::sim::origins::{OriginSource, OriginSummary};
  pub(crate) use self::transit::TransitSimState;
  pub use self::trips::{CommutersVehiclesCounts, Person, PersonState, TripInfo, TripResult};
  pub(crate) use self::trips::{TripLeg, TripManager};
@@ -2076,37 +2769,40 @@ index 0000000..501ffd7
 +    }
 +}
 diff --git a/sim/src/sim/mod.rs b/sim/src/sim/mod.rs
-index 1af9a1f..6be638a 100644
+index 1af9a1f..5d399d2 100644
 --- a/sim/src/sim/mod.rs
 +++ b/sim/src/sim/mod.rs
-@@ -31,6 +31,8 @@ use crate::{
+@@ -31,6 +31,9 @@ use crate::{
  
  mod queries;
  mod scenario;
 +pub mod demand;
 +pub mod metering;
++pub mod origins;
  
  // TODO Do something else.
  const BLIND_RETRY_TO_SPAWN: Duration = Duration::const_seconds(5.0);
-@@ -38,6 +40,8 @@ const BLIND_RETRY_TO_SPAWN: Duration = Duration::const_seconds(5.0);
+@@ -38,6 +41,9 @@ const BLIND_RETRY_TO_SPAWN: Duration = Duration::const_seconds(5.0);
  /// The Sim ties together all the pieces of the simulation. Its main property is the current time.
  #[derive(Serialize, Deserialize, Clone)]
  pub struct Sim {
++    origins: origins::IntersectionOrigins,
 +    pub road_departures: std::collections::BTreeMap<map_model::DirectedRoadID,usize>,
 +    demand: Option<demand::DemandControl>,
      driving: DrivingSimState,
      parking: ParkingSimState,
      walking: WalkingSimState,
-@@ -207,6 +211,8 @@ impl Sim {
+@@ -207,6 +213,9 @@ impl Sim {
          }
  
          Sim {
++            origins: origins::IntersectionOrigins::default(),
 +            demand: None,
 +            road_departures: std::collections::BTreeMap::new(),
              driving: DrivingSimState::new(map, &opts),
              parking: ParkingSimState::new(map, opts.infinite_parking, &mut timer),
              walking: WalkingSimState::new(),
-@@ -392,6 +398,7 @@ impl Sim {
+@@ -392,6 +401,7 @@ impl Sim {
          max_dt: Duration,
          maybe_cb: &mut Option<Box<dyn SimCallback>>,
      ) -> bool {
@@ -2114,7 +2810,7 @@ index 1af9a1f..6be638a 100644
          self.step_count += 1;
  
          let max_time = if let Some(t) = self.scheduler.peek_next_time() {
-@@ -428,10 +435,12 @@ impl Sim {
+@@ -428,10 +438,12 @@ impl Sim {
          &mut self,
          map: &Map,
          time: Time,
@@ -2128,7 +2824,7 @@ index 1af9a1f..6be638a 100644
          let mut events = Vec::new();
          let mut halt = false;
  
-@@ -638,6 +647,7 @@ impl Sim {
+@@ -638,6 +650,7 @@ impl Sim {
  
          // Record events at precisely the time they occur.
          self.dispatch_events(events, map);
@@ -2136,10 +2832,11 @@ index 1af9a1f..6be638a 100644
  
          halt
      }
-@@ -650,6 +660,9 @@ impl Sim {
+@@ -650,6 +663,10 @@ impl Sim {
          events.extend(self.intersections.collect_events());
          events.extend(self.parking.collect_events());
          for ev in events {
++            self.origins.event(self.time, &ev, map);
 +            if let Event::AgentEntersTraversable(AgentID::Car(car),_,Traversable::Turn(turn),_)=&ev {
 +                if car.vehicle_type==VehicleType::Car {*self.road_departures.entry(map.get_l(turn.src).get_directed_parent()).or_insert(0)+=1;}
 +            }
@@ -2185,8 +2882,29 @@ index 368b636..75d6f39 100644
  pub mod tools;
  mod widgets;
  
+diff --git a/widgetry/src/runner.rs b/widgetry/src/runner.rs
+index 4787f06..ba62cc7 100644
+--- a/widgetry/src/runner.rs
++++ b/widgetry/src/runner.rs
+@@ -404,6 +404,7 @@ pub fn run<
+ 
+     let mut running = true;
+     let mut last_update = Instant::now();
++    let mut last_draw = Instant::now() - UPDATE_FREQUENCY;
+     // The user will not manage to click immediately after the window opens, so this initial value is simpler than an `Option<Instant>`
+     let mut previous_left_click_at = Instant::now();
+ 
+@@ -452,6 +453,8 @@ pub fn run<
+                 }
+             }
+             winit::event::Event::RedrawRequested(_) => {
++                if cfg!(target_arch = "wasm32") && last_draw.elapsed() < UPDATE_FREQUENCY { return; }
++                last_draw = Instant::now();
+                 state.draw(&prerender, false);
+                 prerender.num_uploads.set(0);
+                 return;
 diff --git a/widgetry/src/text.rs b/widgetry/src/text.rs
-index cf39a2b..71fe7c4 100644
+index cf39a2b..127a5f4 100644
 --- a/widgetry/src/text.rs
 +++ b/widgetry/src/text.rs
 @@ -162,8 +162,9 @@ impl TextSpan {
@@ -2200,3 +2918,278 @@ index cf39a2b..71fe7c4 100644
          fg_color: None,
          outline_color: None,
          size: DEFAULT_FONT_SIZE,
+@@ -427,6 +428,27 @@ impl Text {
+             let mut width_left = limit;
+             let mut current_line = Vec::new();
+             for span in spans {
++                if span.text.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {
++                    let mut current_span = span.clone();
++                    current_span.text.clear();
++                    for character in span.text.chars() {
++                        let mut candidate = current_span.clone();
++                        candidate.text.push(character);
++                        let mut spans = current_line.clone();
++                        spans.push(candidate);
++                        let width = render_line(spans, svg::LOW_QUALITY, assets).get_dims().width;
++                        if width > limit && (!current_span.text.is_empty() || !current_line.is_empty()) {
++                            current_line.push(current_span);
++                            lines.push((bg, current_line.drain(..).collect()));
++                            current_span = span.clone();
++                            current_span.text.clear();
++                        }
++                        current_span.text.push(character);
++                    }
++                    if !current_span.text.is_empty() { current_line.push(current_span); }
++                    width_left = limit - render_line(current_line.clone(), svg::LOW_QUALITY, assets).get_dims().width;
++                    continue;
++                }
+                 let mut current_span = span.clone();
+                 current_span.text = String::new();
+                 for word in span.text.split_whitespace() {
+diff --git a/widgetry/src/widgets/line_plot.rs b/widgetry/src/widgets/line_plot.rs
+index 181bcf6..687d1ad 100644
+--- a/widgetry/src/widgets/line_plot.rs
++++ b/widgetry/src/widgets/line_plot.rs
+@@ -1,4 +1,4 @@
+-use geom::{Angle, Circle, Distance, FindClosest, PolyLine, Pt2D, UnitFmt};
++use geom::{Angle, Circle, Distance, FindClosest, PolyLine, Pt2D, Time, UnitFmt};
+ 
+ use crate::widgets::plots::{make_legend, thick_lineseries, Axis, PlotOptions, Series};
+ use crate::{
+@@ -27,11 +27,15 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
+     pub fn new_widget(
+         ctx: &EventCtx,
+         label: &str,
+-        mut series: Vec<Series<X, Y>>,
++        series: Vec<Series<X, Y>>,
+         opts: PlotOptions<X, Y>,
+         unit_fmt: UnitFmt,
+     ) -> Widget {
+-        let legend = make_legend(ctx, &series, &opts);
++        Self::build(ctx, label, series, opts, unit_fmt, true)
++    }
++
++    fn build(ctx: &EventCtx, label: &str, mut series: Vec<Series<X, Y>>, opts: PlotOptions<X, Y>, unit_fmt: UnitFmt, show_legend: bool) -> Widget {
++        let legend = if show_legend { make_legend(ctx, &series, &opts) } else { Widget::nothing() };
+         series.retain(|s| !opts.disabled.contains(&s.label));
+ 
+         // Assume min_x is X::zero() and min_y is Y::zero()
+@@ -141,9 +145,13 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
+             let percent_x = (i as f64) / ((num_x_labels - 1) as f64);
+             let x = max_x.from_percent(percent_x);
+             // TODO Need ticks now to actually see where this goes
+-            let batch = Text::from(x.prettyprint(&unit_fmt))
++            let label = if show_legend { x.prettyprint(&unit_fmt) } else {
++                let seconds = x.to_f64() as usize;
++                format!("{:02}:{:02}", seconds / 3600, seconds % 3600 / 60)
++            };
++            let batch = Text::from(label)
+                 .render(ctx)
+-                .rotate(Angle::degrees(-15.0))
++                .rotate(Angle::degrees(if show_legend { -15.0 } else { 0.0 }))
+                 .autocrop();
+             row.push(batch.into_widget(ctx));
+         }
+@@ -228,6 +236,12 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
+     }
+ }
+ 
++impl LinePlot<Time, usize> {
++    pub fn compact_time_series(ctx: &EventCtx, label: &str, series: Vec<Series<Time, usize>>, opts: PlotOptions<Time, usize>, unit_fmt: UnitFmt) -> Widget {
++        Self::build(ctx, label, series, opts, unit_fmt, false)
++    }
++}
++
+ impl<X: Axis<X>, Y: Axis<Y>> WidgetImpl for LinePlot<X, Y> {
+     fn get_dims(&self) -> ScreenDims {
+         self.dims
+diff --git a/sim/src/sim/origins.rs b/sim/src/sim/origins.rs
+new file mode 100644
+--- /dev/null
++++ b/sim/src/sim/origins.rs
+@@ -0,0 +1,185 @@
++use std::collections::{BTreeMap, BTreeSet, VecDeque};
++
++use geom::{Duration, Time};
++use map_model::{DirectedRoadID, IntersectionID, Map, TurnID};
++use serde::{Deserialize, Serialize};
++
++use crate::{AgentID, CarID, Event, Sim, VehicleType};
++
++const RECENT_LIMIT: usize = 200_000;
++
++#[derive(Clone, Default, Serialize, Deserialize)]
++pub struct IntersectionOrigins {
++    since: Option<Time>,
++    totals: BTreeMap<(IntersectionID, DirectedRoadID), usize>,
++    recent: VecDeque<(Time, IntersectionID, DirectedRoadID)>,
++    lost_through: Option<Time>,
++    seen_at: Option<Time>,
++    seen: BTreeSet<(CarID, TurnID)>,
++}
++
++#[derive(Clone, Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct OriginSource {
++    pub road_id: usize,
++    pub direction: String,
++    pub upstream_intersection_id: usize,
++    pub count: usize,
++    pub share: f64,
++}
++
++#[derive(Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct OriginSummary {
++    pub intersection_id: usize,
++    pub simulation_time: f64,
++    pub recording_since: Option<f64>,
++    pub window_seconds: Option<usize>,
++    pub window_start: f64,
++    pub complete: bool,
++    pub truncated: bool,
++    pub total_passages: usize,
++    pub sources: Vec<OriginSource>,
++}
++
++impl IntersectionOrigins {
++    pub fn start(&mut self, time: Time) {
++        *self = Self { since: Some(time), ..Self::default() };
++    }
++
++    pub fn event(&mut self, time: Time, event: &Event, map: &Map) {
++        if let Event::AgentEntersTraversable(AgentID::Car(car), _, map_model::Traversable::Turn(turn), _) = event {
++            let source = map.get_l(turn.src).get_directed_parent();
++            self.record(time, *car, *turn, source);
++        }
++    }
++
++    fn record(&mut self, time: Time, car: CarID, turn: TurnID, source: DirectedRoadID) {
++        if self.since.is_none() || !matches!(car.vehicle_type, VehicleType::Car | VehicleType::Bus) {
++            return;
++        }
++        if self.seen_at != Some(time) {
++            self.seen.clear();
++            self.seen_at = Some(time);
++        }
++        if !self.seen.insert((car, turn)) { return; }
++        *self.totals.entry((turn.parent, source)).or_insert(0) += 1;
++        self.recent.push_back((time, turn.parent, source));
++        let cutoff = Time::START_OF_DAY + Duration::seconds((time.inner_seconds() - 900.0).max(0.0));
++        while self.recent.front().map(|p| p.0 <= cutoff).unwrap_or(false) {
++            self.recent.pop_front();
++        }
++        while self.recent.len() > RECENT_LIMIT {
++            self.lost_through = self.recent.pop_front().map(|p| p.0);
++        }
++    }
++
++    fn counts(&self, id: IntersectionID, start: Option<Time>, now: Time) -> BTreeMap<DirectedRoadID, usize> {
++        let mut counts = BTreeMap::new();
++        if let Some(start) = start {
++            for (time, intersection, source) in &self.recent {
++                if *intersection == id && *time > start && *time <= now {
++                    *counts.entry(*source).or_insert(0) += 1;
++                }
++            }
++        } else {
++            for ((intersection, source), count) in &self.totals {
++                if *intersection == id { counts.insert(*source, *count); }
++            }
++        }
++        counts
++    }
++}
++
++impl Sim {
++    pub fn start_intersection_origins_if_needed(&mut self) {
++        if self.origins.since.is_none() { self.origins.start(self.time); }
++    }
++
++    pub fn intersection_origins(&self, id: IntersectionID, window: Option<usize>, map: &Map) -> OriginSummary {
++        let start = window.map(|seconds| Time::START_OF_DAY + Duration::seconds((self.time.inner_seconds() - seconds as f64).max(0.0)));
++        let counts = self.origins.counts(id, start, self.time);
++        let total = counts.values().sum::<usize>();
++        let mut sources = counts.into_iter().map(|(road, count)| OriginSource {
++            road_id: road.road.0,
++            direction: format!("{:?}", road.dir),
++            upstream_intersection_id: road.src_i(map).0,
++            count,
++            share: count as f64 / total.max(1) as f64,
++        }).collect::<Vec<_>>();
++        sources.sort_by(|a, b| b.count.cmp(&a.count).then(a.road_id.cmp(&b.road_id)).then(a.direction.cmp(&b.direction)));
++        OriginSummary {
++            intersection_id: id.0,
++            simulation_time: self.time.inner_seconds(),
++            recording_since: self.origins.since.map(|t| t.inner_seconds()),
++            window_seconds: window,
++            window_start: start.unwrap_or(self.origins.since.unwrap_or(self.time)).max(self.origins.since.unwrap_or(self.time)).inner_seconds(),
++            complete: self.origins.since.map(|since| start.map(|t| t >= since && self.origins.lost_through.map(|lost| lost <= t).unwrap_or(true)).unwrap_or(true)).unwrap_or(false),
++            truncated: start.map(|t| self.origins.lost_through.map(|lost| lost > t).unwrap_or(false)).unwrap_or(false),
++            total_passages: total,
++            sources,
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use map_model::{Direction, LaneID, RoadID};
++
++    fn passage(record: &mut IntersectionOrigins, second: f64, vehicle: VehicleType, road: usize) {
++        let turn = TurnID { parent: IntersectionID(7), src: LaneID { road: RoadID(road), offset: 0 }, dst: LaneID { road: RoadID(9), offset: 0 } };
++        record.record(Time::START_OF_DAY + Duration::seconds(second), CarID { id: 1, vehicle_type: vehicle }, turn, DirectedRoadID { road: RoadID(road), dir: Direction::Fwd });
++    }
++
++    #[test]
++    fn actual_passages_deduplicate_only_identical_events_and_filter_vehicle_types() {
++        let mut record = IntersectionOrigins::default();
++        record.start(Time::START_OF_DAY);
++        passage(&mut record, 1.0, VehicleType::Car, 2);
++        passage(&mut record, 1.0, VehicleType::Car, 2);
++        passage(&mut record, 2.0, VehicleType::Car, 2);
++        passage(&mut record, 3.0, VehicleType::Bus, 3);
++        passage(&mut record, 4.0, VehicleType::Bike, 4);
++        passage(&mut record, 5.0, VehicleType::Train, 5);
++        let now = Time::START_OF_DAY + Duration::seconds(6.0);
++        assert_eq!(record.counts(IntersectionID(7), None, now).values().sum::<usize>(), 3);
++        assert!(record.counts(IntersectionID(8), None, now).is_empty());
++    }
++
++    #[test]
++    fn windows_exclude_start_include_end_and_keep_exact_cumulative_counts() {
++        let mut record = IntersectionOrigins::default();
++        record.start(Time::START_OF_DAY);
++        for t in [1.0, 301.0, 900.0, 901.0] { passage(&mut record, t, VehicleType::Car, 2); }
++        let now = Time::START_OF_DAY + Duration::seconds(901.0);
++        let count = |start| record.counts(IntersectionID(7), Some(Time::START_OF_DAY + Duration::seconds(start)), now).values().sum::<usize>();
++        assert_eq!(count(601.0), 2);
++        assert_eq!(count(1.0), 3);
++        assert_eq!(record.counts(IntersectionID(7), None, now).values().sum::<usize>(), 4);
++    }
++
++    #[test]
++    fn checkpoint_roundtrip_preserves_origins_and_reset_clears_them() {
++        let mut record = IntersectionOrigins::default();
++        record.start(Time::START_OF_DAY);
++        passage(&mut record, 1.0, VehicleType::Car, 2);
++        let mut restored: IntersectionOrigins = abstutil::from_binary(&abstutil::to_binary(&record)).unwrap();
++        assert_eq!(restored.totals, record.totals);
++        restored.start(Time::START_OF_DAY + Duration::seconds(2.0));
++        assert!(restored.totals.is_empty() && restored.recent.is_empty());
++    }
++
++    #[test]
++    fn record_limit_is_bounded_without_truncating_cumulative_counts() {
++        let mut record = IntersectionOrigins::default();
++        record.start(Time::START_OF_DAY);
++        for id in 0..=RECENT_LIMIT {
++            let turn = TurnID { parent: IntersectionID(7), src: LaneID { road: RoadID(2), offset: 0 }, dst: LaneID { road: RoadID(9), offset: 0 } };
++            record.record(Time::START_OF_DAY + Duration::seconds(1.0 + id as f64 / 1000.0), CarID { id, vehicle_type: VehicleType::Car }, turn, DirectedRoadID { road: RoadID(2), dir: Direction::Fwd });
++        }
++        assert_eq!(record.recent.len(), RECENT_LIMIT);
++        assert_eq!(record.totals.values().sum::<usize>(), RECENT_LIMIT + 1);
++        assert!(record.lost_through.is_some());
++    }
++}

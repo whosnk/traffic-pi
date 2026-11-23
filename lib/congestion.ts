@@ -1,4 +1,6 @@
-export const congestionRule = "启发式筛选：排队 ≥ 5 辆且历史平均车速 ≤ 10 km/h；未经标定。";
+export const congestionRuleVersion = "queue-v3";
+export const congestionRule = "启发式筛选：排队 ≥ 1 辆即纳入轻度排队待分析，不以历史平均车速排除；排队 ≥ 5 辆且历史平均车速 ≤ 10 km/h时标为疑似拥堵。历史平均为车辆行程至今平均，非瞬时测速；排队不等于已确认拥堵，未经标定。";
+export const congestionCategory = (road: Pick<CongestedRoad, "category">) => road.category === "light_queue" ? "轻度排队" : "疑似拥堵";
 
 export type CongestedRoad = {
   roadId: number;
@@ -7,6 +9,7 @@ export type CongestedRoad = {
   meanVehicleSpeedKph: number;
   meanVehicleDelaySeconds?: number;
   level: "warning" | "severe" | "critical";
+  category?: "light_queue" | "suspected_congestion";
 };
 
 export function screenCongestion(metrics: unknown) {
@@ -20,7 +23,8 @@ export function screenCongestion(metrics: unknown) {
       || !Number.isFinite(road.meanVehicleSpeedKph) || road.meanVehicleSpeedKph < 0) {
       throw new Error("数据不足：道路 ID、排队车辆数或平均车速缺失，无法判定拥堵。");
     }
-    if (road.queueVehicles >= 5 && road.meanVehicleSpeedKph <= 10) valid.push({ ...road,
+    if (road.queueVehicles >= 1) valid.push({ ...road,
+      category: road.queueVehicles >= 5 && road.meanVehicleSpeedKph <= 10 ? "suspected_congestion" : "light_queue",
       level: road.queueVehicles >= 20 && road.meanVehicleSpeedKph <= 3 ? "critical"
         : road.queueVehicles >= 10 && road.meanVehicleSpeedKph <= 5 ? "severe" : "warning" });
   }

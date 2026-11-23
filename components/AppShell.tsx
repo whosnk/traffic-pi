@@ -193,6 +193,7 @@ export function AppShell() {
   const closeTrafficSkills = useCallback(() => setTrafficSkillsOpen(false), []);
   const [trafficChatOpen, setTrafficChatOpen] = useState(true);
   const [trafficResultsOpen, setTrafficResultsOpen] = useState(false);
+  useEffect(()=>{if(new URLSearchParams(window.location.search).get("standalone")==="1"){setTrafficChatOpen(false);setTrafficResultsOpen(false);}},[]);
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 960px)");
     const collapse = () => { if (narrow.matches) { setTrafficChatOpen(false); setTrafficResultsOpen(false); } };

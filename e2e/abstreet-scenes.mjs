@@ -118,7 +118,7 @@ try {
   await page.route(html, route => route.fulfill({contentType:"text/html",body:'<canvas></canvas><script>window.trafficPi={ready:false};</script>'}));
   await page.clock.install();
   await work.getByRole("button", {name:"重试",exact:true}).dispatchEvent("click");
-  await work.locator("iframe").waitFor();
+  await work.locator("iframe").waitFor({state:"attached"});
   await page.clock.fastForward(180001);
   await work.getByRole("alert").filter({hasText:"场景加载失败"}).getByText(/180 秒/).waitFor();
   assert.equal(await work.locator("iframe").count(), 0);

@@ -2,6 +2,10 @@
 
 版本：v0.3.49。来源：https://github.com/a-b-street/abstreet/releases/tag/v0.3.49
 
+当前普通入口使用统一 React 对象侧栏，不再开放原生高级面板。城市默认使用30%整人行程链需求及08:00启动快照；治理确认完成后自动保存任务总报告。资源重建、版本核验、报告和本轮验收见[轻量运行与报告说明](../../docs/lightweight-governance-validation.md)。
+
+交叉口「车辆来源」按实际驶入转向事件展示直接上游道路的通过辆次及地图箭头；支持5／15分钟和本轮累计。功能已迁入统一侧栏，原生实现仅供隔离调试。完整历史轨迹暂不提供，来源流量不等于拥堵原因。接口、记录上限及原始验收方法见[车辆来源说明](../../docs/intersection-origins-validation.md)。
+
 - downloads/：官方 Windows 发布 ZIP 原件，未运行其中的 exe。
 - web/0.3.49/：基于 A/B Street v0.3.49 构建的中文 JS、WASM、CSS 和离线数据。HTML 为 Traffic Pi 本地启动页。
 - customization/：中文文案映射，以及包含 Traffic Pi 浏览器控制接口的可重放源码补丁。
@@ -11,7 +15,7 @@
 
 启动 Traffic Pi 后，选择侧边栏“仿真工作台”，或访问 http://127.0.0.1:30141/abstreet/abstreet.html 。不要双击 HTML，WASM 需要 HTTP 服务。
 
-默认加载重庆渝中半岛工作日场景，推进到 08:00 后暂停，等待治理工具读取或继续运行。地图基于 2026-09-20 通过 Overpass Kumi 镜像获取的 OpenStreetMap 数据，© OpenStreetMap contributors，按 ODbL 提供；出行需求由 A/B Street `random-scenario` 使用固定随机种子 42 合成，不代表真实交通需求。
+工作台默认加载重庆渝中半岛轻量工作日08:00暂停快照，等待治理工具读取或继续运行。快照不可用时可手动完整初始化至同一起点。地图基于2026-09-20通过Overpass Kumi镜像获取的OpenStreetMap数据，© OpenStreetMap contributors，按ODbL提供；原出行需求由A/B Street `random-scenario`使用固定种子42合成，轻量需求再按人员保留30%，均不代表真实交通需求。原`weekday.bin`仍可用于隔离兼容测试。
 
 中文治理包复现：使用独立的 A/B Street `v0.3.49` 源码检出、Rust `1.75.0`、`wasm32-unknown-unknown` 目标和 `wasm-bindgen-cli 0.2.88`。`customization/v0.3.49-traffic-pi.patch` 包含中文化及完整控制桥源码，不能再叠加旧的中文化补丁。Windows 可在 Traffic Pi 根目录执行：
 
@@ -27,7 +31,7 @@ cargo install wasm-bindgen-cli --version 0.2.88 --locked --root .next/wasm-tools
 
 该 WASM 包暴露 Traffic Pi 命令桥，读取仿真状态、道路与路口指标，移动镜头和高亮道路，推进仿真，保存、修改及恢复信号方案，并按同一检查点和统计时段采集 A/B 指标。
 
-新版桥在状态中声明 `traffic-pi-ui-v1`，增加 `set_native_ui`、`set_speed`、`get_view_state`、`fit_roads`、`global_view`、`zoom_view`、`cancel_camera`；`focus_on_road` 可接收 `smooth`。这些接口操作画布与面板，不改变仿真时间控制。统一界面关闭被替代原生面板的绘制和事件；“更多”恢复原生操作。暂停时仍处理桥命令及镜头动画，不推进仿真。
+新版桥在状态中声明 `traffic-pi-ui-v1`，增加 `set_native_ui`、`set_speed`、`get_view_state`、`fit_roads`、`global_view`、`zoom_view`、`cancel_camera`；`focus_on_road` 可接收 `smooth`。这些接口操作画布与面板，不改变仿真时间控制。统一界面关闭被替代原生面板的绘制和事件；原生开关仅保留供隔离调试，普通工作台不再提供入口。暂停时仍处理桥命令及镜头动画，不推进仿真。
 
 道路速度沿用旧桥的在途车辆行程累计距离／累计时间平均值，并非路侧瞬时测速；道路查询默认仅返回排队排名前 20 条机动车道路。指标中的缺失值及采集范围需要在解释结果时保留。常驻流程接通拥堵检测及拥堵溯源与配时验证，其他技能保持原行为。
 

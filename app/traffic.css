@@ -187,3 +187,11 @@ html:not(.dark) .traffic-workspace[data-view="abstreet"] { --traffic-tool-accent
 .traffic-scenario-grid dl div { display: flex; flex-wrap: wrap; gap: 10px; }
 .traffic-scenario-grid dt, .traffic-scenario-grid small { color: var(--text-muted); }
 .traffic-scenario-grid button:disabled { opacity: .55; cursor: default; }
+.traffic-object-panel { padding: 16px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.traffic-object-panel header { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.traffic-object-panel h3 { font-size: 14px; margin: 18px 0 8px; }
+.traffic-object-panel button { margin: 3px; padding: 5px 8px; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 5px; cursor: pointer; }
+.traffic-object-panel button[aria-pressed="true"] { color: var(--accent); }
+.traffic-object-panel label { display: block; margin: 12px 0; }
+#traffic-object-host { flex: 1; min-height: 0; overflow-y: auto; }
+#traffic-object-host[hidden] { display: none; }

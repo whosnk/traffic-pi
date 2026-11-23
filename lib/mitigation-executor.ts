@@ -46,6 +46,11 @@ export class MitigationExecutor {
       const value = await this.raw(action,{...params,leaseId:this.taskId},signal);
       signal?.throwIfAborted();
       mitigationStore.trace(this.sessionId,this.taskId,action,"internal",at,Date.now());
+      if(action==="mitigation_demand_status" && value) {
+        const summary={...value as DemandStatus & {records?:unknown}};
+        delete summary.records;
+        return summary;
+      }
       return value;
     } catch(error) { mitigationStore.trace(this.sessionId,this.taskId,action,"internal",at,Date.now(),String(error)); throw error; }
   }
@@ -124,15 +129,18 @@ export class MitigationExecutor {
     const traceAt=Date.now(); mitigationStore.trace(sessionId,this.taskId,action,"mcp",traceAt);
     try {
       if (action === "analyze_congestion_cause") {
-        const state = await this.raw("get_simulation_state") as {capabilities?:string[]};
+        const state = await this.raw("get_simulation_state") as {capabilities?:string[]; [key:string]:unknown};
         if(!state.capabilities?.includes("traffic-pi-mitigation-v1")) throw new Error("仿真包尚未提供治理验证控制桥，请更新并重新打开仿真。");
         if(!state.capabilities.includes("traffic-pi-signal-visual-v1") && !state.capabilities.includes("traffic-pi-demand-management-v1")) throw new Error("当前仿真包缺少真实信号可视化或需求治理能力，请更新并重新加载场景。");
         let roadId=params.roadId as number|undefined;
         if(roadId===undefined) { const detected=screenCongestion(await this.raw("get_road_metrics")); roadId=detected.roads[0]?.roadId; }
         if(!Number.isInteger(roadId) || roadId! < 0) throw new Error("当前没有可自动选定的拥堵点，请先检测，或从道路卡片指定目标。");
+        if(sourceDetection && !sourceDetection.roads.some(r=>r.roadId===roadId))mitigationStore.update(sessionId,this.taskId,{sourceDetection:undefined});
         await this.request("mitigation_begin"); this.locked=true;
         this.heartbeat=setInterval(()=>{void this.raw("mitigation_heartbeat",{leaseId:this.taskId}).catch(()=>{void this.cancel("仿真连接丢失，任务已中止。");});},4000);
         const context=await this.context(roadId!);
+        const initialMetrics=await this.raw("get_road_metrics",{roadIds:[roadId!]});
+        mitigationStore.update(sessionId,this.taskId,{diagnosisStart:{collectedAt:new Date().toISOString(),context:structuredClone(context),metrics:structuredClone(initialMetrics),state:structuredClone(state)}});
         mitigationStore.update(sessionId,this.taskId,{context,originalPlan:structuredClone(context.signal),targetRoadId:roadId,panelOpen:true,planApplied:false});
         if(context.signal && state.capabilities.includes("traffic-pi-signal-visual-v1")) await this.request("set_signal_visualization",{enabled:true,intersectionId:context.intersectionId});
         await this.show([roadId!],this.controller.signal);
@@ -248,7 +256,10 @@ export class MitigationExecutor {
       } else throw new Error("未知治理任务操作。");
       const task=mitigationStore.get(sessionId)!;
       mitigationStore.trace(sessionId,this.taskId,action,"mcp",traceAt,Date.now());
-      return {type:"traffic-pi-mitigation",taskId:this.taskId,sourceDetectionId:task.sourceDetection?.detectionId,startedAt:task.startedAt,endedAt:task.endedAt,selectedId:task.selectedId,decision:task.decision,originalPlan:task.originalPlan,status:task.status,kind:task.kind,meteringEntries:task.meteringEntries,meteringStatus:task.meteringStatus,outcome:task.outcome,demandStatus:task.demandStatus,roadId:task.targetRoadId,context:task.context,evidence:task.evidence,candidates:task.candidates,comparison:task.comparison,message:task.message,simulationTime:(await this.raw("get_simulation_state") as {simulationTime:number}).simulationTime};
+      // Per-road curves stay in the task; the tool transports summaries and timed control counters.
+      const toolSamples=(samples:Observation[])=>samples.map(({simulationTime,currentStage,demand,metering})=>({simulationTime,currentStage,demand,metering,approaches:[]}));
+      const comparison=task.comparison?{...task.comparison,baselineSamples:toolSamples(task.comparison.baselineSamples),candidateSamples:toolSamples(task.comparison.candidateSamples),samplingNote:"逐道路采样曲线保留于当前治理任务；工具返回全部道路汇总、采样时刻和受控车辆指标。"}:undefined;
+      return {type:"traffic-pi-mitigation",taskId:this.taskId,sourceDetectionId:task.sourceDetection?.detectionId,startedAt:task.startedAt,endedAt:task.endedAt,selectedId:task.selectedId,decision:task.decision,originalPlan:task.originalPlan,status:task.status,kind:task.kind,meteringEntries:task.meteringEntries,meteringStatus:task.meteringStatus,outcome:task.outcome,demandStatus:task.demandStatus,roadId:task.targetRoadId,context:task.context,evidence:task.evidence,candidates:task.candidates,comparison,message:task.message,simulationTime:(await this.raw("get_simulation_state") as {simulationTime:number}).simulationTime};
     } catch(error) {
       this.controller?.abort();
       if(this.cancelling) {await this.cancelling;throw error;}

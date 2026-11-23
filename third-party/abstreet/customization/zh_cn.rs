@@ -122,7 +122,7 @@ pub fn translate(text: &str) -> String {
         "Goal" => "目标",
         "Score" => "得分",
         "Layers" => "图层",
-        "Traffic" => "交通",
+        "Traffic" => "交通流量",
         "Map" => "地图",
         "weekday" => "工作日",
         "edit map" => "编辑地图",
@@ -152,7 +152,7 @@ pub fn translate(text: &str) -> String {
         "same" => "相同",
         "faster" => "更快",
         "slower" => "更慢",
-        "Connecting" => "连接中",
+        "Connecting" => "相连道路",
         "Nearest parking" => "最近的停车位",
         "Parking spots available" => "可用停车位",
         "Staying inside" => "正在室内停留",
@@ -223,6 +223,33 @@ pub fn translate(text: &str) -> String {
         "change map" => "更换地图",
         "yuzhong_core" => "渝中半岛核心区",
         "chongqing" => "重庆",
+        "Info" => "基本信息",
+        "Problems" => "交通问题",
+        "Delay" => "通行延误",
+        "Current demand" => "当前需求",
+        "Signal" => "信号配时",
+        "Arrivals" => "到达车辆",
+        "Stop signs" => "停车让行",
+        "Traffic signals" => "交通信号控制",
+        "Number of problems per 15 minutes" => "每15分钟交通问题数量",
+        "delays" => "通行延误",
+        "where cyclists cross complex intersections" => "骑行者通过复杂交叉口",
+        "where cars want to overtake cyclists" => "机动车尝试超越骑行者",
+        "where pedestrians cross arterial intersections" => "行人穿越主干道路口",
+        "where pedestrians are over-crowded" => "行人过度聚集",
+        "edit stop sign" => "编辑停车让行规则",
+        "edit traffic signal" => "编辑交通信号配时",
+        "Number of commuters and vehicles per hour" => "每小时通行人次与车辆数",
+        "Number of in-bound trips from this border" => "此边界进入的行程数",
+        "Show full day" => "显示全天",
+        "Show before changes" => "显示修改前数据",
+        "fan chart" => "分布图",
+        "scatter plot" => "散点图",
+        "Type" => "类型",
+        "Length" => "长度",
+        "Parent" => "所属道路",
+        "Turn restrictions" => "转向限制",
+        "Elevation change" => "高程变化",
         _ => "",
     };
 
@@ -232,6 +259,23 @@ pub fn translate(text: &str) -> String {
 
     let mut translated = text.to_string();
     for (english, chinese) in [
+        ("Intersection #", "交叉口 #"),
+        ("Border #", "边界 #"),
+        ("Lane #", "车道 #"),
+        ("Road #", "道路 #"),
+        ("(Stop signs)", "（停车让行）"),
+        ("(Traffic signals)", "（交通信号控制）"),
+        ("Since midnight: ", "自午夜起："),
+        (" commuters and vehicles crossed", " 人次与车辆通过"),
+        ("Active agent demand at ", "当前出行需求 · "),
+        ("Includes all ", "包含全图 "),
+        (" active agents anywhere on the map", " 个活跃交通参与者"),
+        ("Signal offset: ", "信号偏移："),
+        ("One cycle lasts ", "周期时长："),
+        (" stages", " 个相位"),
+        ("Stage ", "相位 "),
+        (" (variable)", "（自适应）"),
+        ("Show before ", "显示修改前："),
         ("Loading ", "正在加载 "),
         ("Time spent: ", "耗时："),
         ("Finished Trips: ", "已完成行程："),
@@ -287,5 +331,14 @@ mod tests {
         assert_eq!(translate("Finished Trips: 12"), "已完成行程：12");
         assert_eq!(translate("save scenario"), "保存场景");
         assert_eq!(translate("Ctrl+X"), "Ctrl+X");
+    }
+
+    #[test]
+    fn translates_intersection_labels_but_preserves_action_identifiers() {
+        assert_eq!(translate("Intersection #447 (Stop signs)"), "交叉口 #447 （停车让行）");
+        assert_eq!(translate("Number of problems per 15 minutes"), "每15分钟交通问题数量");
+        assert_eq!(translate("edit stop sign"), "编辑停车让行规则");
+        assert_eq!(translate("where cars want to overtake cyclists"), "机动车尝试超越骑行者");
+        assert_eq!(translate("Ctrl+J"), "Ctrl+J");
     }
 }

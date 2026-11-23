@@ -3,9 +3,10 @@ import type { DetectionTask } from "./congestion-store";
 import type { MitigationTask } from "./mitigation-store";
 import type { TrafficResult } from "./traffic-results";
 import type { SimulationScope } from "./abstreet-runtime";
+import { congestionCategory, congestionRule } from "./congestion";
 
 export type ReportTable = { headers: string[]; rows: string[][] };
-export type TrafficReport = { title: string; generatedAt: string; scenarioId: string; runId: string; detectionId: string; sections: { title: string; paragraphs: string[]; tables?: ReportTable[] }[] };
+export type TrafficReport = { version?: 1; taskId?: string; sessionId?: string; decision?: "keep"|"restore"; outcome?: "validated" | "advice_only"; source?: "detection" | "diagnosis"; title: string; generatedAt: string; scenarioId: string; runId: string; detectionId: string; sections: { title: string; paragraphs: string[]; tables?: ReportTable[] }[] };
 type Governance = Partial<MitigationTask> & { taskId?: string; sourceDetectionId?: string; roadId?: number };
 const kinds = { signal_timing: "信号配时", reroute: "路径诱导", entrance_metering: "入口控流", departure_delay: "需求延后" };
 const states = { running: "执行中", awaiting_selection: "等待选择方案", awaiting_decision: "等待保留或恢复决策", restoring: "正在恢复", completed: "已结束", failed: "执行失败", cancelled: "已取消" };
@@ -14,7 +15,7 @@ const roadName = (id: number, name?: string) => `${name && name !== "???" ? name
 const timestamp = (value: string | number | undefined) => value !== undefined && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) + "（北京时间）" : "未提供";
 const scoped = (value: SimulationScope, scope: SimulationScope) => !!scope.runId && value.scenarioId === scope.scenarioId && value.runId === scope.runId;
 
-export function createTrafficReport(input: { sessionId: string | null; scenarioId: string; runId: string; scenarioName: string; results: TrafficResult[]; detection: DetectionTask | null; mitigation: MitigationTask | null; now?: string }): TrafficReport | null {
+export function createTrafficReport(input: { sessionId: string | null; scenarioId: string; runId: string; scenarioName: string; results: TrafficResult[]; detection: DetectionTask | null; mitigation: MitigationTask | null; now?: string; taskReport?: boolean }): TrafficReport | null {
   if (!input.sessionId || !input.runId) return null;
   const results = input.results.filter(result => scoped(result, input));
   const detections = results.filter(result => result.type === "detect_congestion").map(result => ({ id: result.id, at: result.receivedAt, data: result.data as CongestionResult }));
@@ -23,25 +24,28 @@ export function createTrafficReport(input: { sessionId: string | null; scenarioI
     detections.push({ id: current.id, at: current.endedAt ?? current.startedAt, data: current.result });
   }
   detections.sort((a, b) => (Date.parse(b.data.metricsCollectedAt) - Date.parse(a.data.metricsCollectedAt)) || b.at - a.at);
-  const latest = detections[0];
+  const pinned = input.taskReport ? input.mitigation?.sourceDetection : undefined;
+  const start = input.taskReport ? input.mitigation?.diagnosisStart : undefined;
+  const diagnosis = start ? { type:"traffic-pi-congestion", roads:(start.metrics as {roads?:CongestionResult["roads"]})?.roads ?? [], sampledRoadCount:1, simulationTime:start.context.simulationTime, metricsCollectedAt:start.collectedAt, rule:congestionRule, samplingNote:"直接指定目标道路；本报告引用诊断开始时的道路指标，未执行独立拥堵检测。", state:start.state } as CongestionResult : undefined;
+  const latest = input.taskReport ? pinned ? {id:pinned.detectionId ?? `source:${input.mitigation!.id}`, data:pinned} : diagnosis ? {id:`diagnosis:${input.mitigation!.id}`,data:diagnosis} : undefined : detections[0];
   if (!latest) return null;
   const detection = latest.data;
   const linked = (task: Governance) => task.sourceDetectionId === latest.id || task.sourceDetection?.detectionId === latest.id;
   const saved = results.filter(result => result.type !== "detect_congestion" && (result.data as Governance).taskId && linked(result.data as Governance))
     .sort((a, b) => b.receivedAt - a.receivedAt)[0];
   const live = input.mitigation;
-  const task: Governance | undefined = live?.sessionId === input.sessionId && scoped(live, input) && linked(live) ? live : saved?.data as Governance | undefined;
+  const task: Governance | undefined = live?.sessionId === input.sessionId && scoped(live, input) && (input.taskReport || linked(live)) ? live : saved?.data as Governance | undefined;
   const sections: TrafficReport["sections"] = [];
   const add = (title: string, paragraphs: string[], tables?: ReportTable[]) => sections.push({ title, paragraphs, ...(tables?.length ? { tables } : {}) });
   const status = task?.status ? states[task.status] : "尚未开展关联治理";
   add("结论概览", [
-    `本报告汇总${input.scenarioName}当前运行批次最近一轮拥堵检测及明确关联的治理记录，供本次分析汇报使用。`,
-    detection.roads.length ? `本次在接口返回的 ${number(detection.sampledRoadCount, 0)} 条道路中筛出 ${detection.roads.length} 处疑似拥堵。首位为${roadName(detection.roads[0].roadId, detection.roads[0].name)}，采集排队 ${number(detection.roads[0].queueVehicles, 0)} 辆。` : "本次未发现符合筛选条件的疑似拥堵道路；该结论仅限接口返回的道路样本。",
+    input.taskReport ? `本报告固定记录治理任务 ${task?.id}，引用其${pinned?"承接的检测":"诊断起始"}快照；后续检测不改写本报告。${task?.outcome==="advice_only"?"建议已形成，未执行验证。":"用户已确认本轮最终决策。"}` : `本报告汇总${input.scenarioName}当前运行批次最近一轮拥堵检测及明确关联的治理记录，供本次分析汇报使用。`,
+    detection.roads.length ? `本次记录 ${detection.roads.length} 条道路。首位为${roadName(detection.roads[0].roadId, detection.roads[0].name)}，采集排队 ${number(detection.roads[0].queueVehicles, 0)} 辆。` : "本次未发现符合筛选条件的排队道路；该结论仅限接口返回的道路样本。",
     `治理状态：${status}。${task?.preset ? "关联治理采用预设参数推演，未作为实际 A/B Street 治理验证。" : "数据来自本地 A/B Street 合成交通仿真，不代表现场实测。"}`,
   ]);
   add("拥堵现状", [`道路指标采集于 ${timestamp(detection.metricsCollectedAt)}，采集仿真时刻为 ${number(detection.simulationTime)} 秒。`], detection.roads.length ? [{
     headers: ["排名", "道路名称及 ID", "排队（辆）", "历史平均车速（km/h）", "平均累计延误（秒）"],
-    rows: detection.roads.map((road, index) => [String(index + 1), roadName(road.roadId, road.name), number(road.queueVehicles, 0), number(road.meanVehicleSpeedKph), number(road.meanVehicleDelaySeconds)]),
+    rows: detection.roads.map((road, index) => [String(index + 1), roadName(road.roadId, road.name)+(diagnosis && !pinned?" · 诊断目标":` · ${congestionCategory(road)}`), number(road.queueVehicles, 0), number(road.meanVehicleSpeedKph), number(road.meanVehicleDelaySeconds)]),
   }] : undefined);
   const target = task?.targetRoadId ?? task?.roadId;
   add("可能原因与证据", task ? [
@@ -89,6 +93,7 @@ export function createTrafficReport(input: { sessionId: string | null; scenarioI
   add("验证效果与决策", effect, tables);
   add("后续建议", [!task ? "如需形成可验证治理方案，请对本轮检测中的目标道路开展拥堵溯源，查看候选后再授权验证。" : task.status === "awaiting_selection" ? "请查看候选的适用范围和可能代价，由用户选择后再开始验证。" : task.status === "awaiting_decision" ? "请同时检查目标、入口及其他受影响道路的等待变化，完成保留或恢复决策。" : task.status === "failed" || task.status === "restoring" ? "请先核查任务错误及恢复状态；本报告不能代替恢复成功确认。" : "本报告只覆盖已采集的观察窗口；再次分析需重新检测，并以新一轮样本验证，不将本轮结果外推为持续效果。"]);
   add("数据来源与技术口径", [
+    `需求配置：${String(detection.state?.demandProfile ?? start?.state.demandProfile ?? "未记录") }；实际人员 ${number(detection.state?.population ?? start?.state.population,0)}；采集时运行车辆（不含停车及未出发车辆） ${JSON.stringify(detection.state?.vehicles ?? start?.state.vehicles ?? "未提供")}；种子 ${number(detection.state?.randomSeed ?? start?.context.randomSeed,0)}。`,
     `场景：${input.scenarioName}（${input.scenarioId}）；运行批次：${input.runId}；检测标识：${latest.id}；治理标识：${task?.id ?? task?.taskId ?? "无明确关联记录"}。`,
     `报告生成于 ${timestamp(input.now ?? new Date().toISOString())}。这是生成时快照，后续结果不会自动改写本报告。`,
     detection.rule || "筛选规则未提供。", detection.samplingNote || "采样范围说明未提供，不能据此推断全路网。",
@@ -97,6 +102,16 @@ export function createTrafficReport(input: { sessionId: string | null; scenarioI
     ...(current && current.id !== latest.id && scoped(current, input) ? [`另一次检测状态为${states[current.status]}；本报告仍使用上述最近成功检测，未把进行中或失败结果当作完成结果。`] : []),
   ]);
   return { title: `${input.scenarioName}交通分析报告`, generatedAt: input.now ?? new Date().toISOString(), scenarioId: input.scenarioId, runId: input.runId, detectionId: latest.id, sections };
+}
+
+export function createGovernanceReport(task: MitigationTask, scenarioName: string): TrafficReport | null {
+  if(task.status!=="completed" || task.preset || (!task.decision && task.outcome!=="advice_only") || !task.scenarioId || !task.runId)return null;
+  if(task.outcome!=="advice_only") {
+    const c=task.comparison;
+    if(!c || c.duration!==300 || !Number.isFinite(c.startTime) || c.baselineSamples.length<2 || c.baselineSamples.length!==c.candidateSamples.length || c.baselineSamples.some((s,i)=>!Number.isFinite(s.simulationTime) || !Number.isFinite(c.candidateSamples[i].simulationTime) || Math.abs(s.simulationTime-c.candidateSamples[i].simulationTime)>.001 || (i>0 && s.simulationTime<=c.baselineSamples[i-1].simulationTime)) || Math.abs(c.baselineSamples[0].simulationTime-c.startTime)>.001 || Math.abs(c.baselineSamples.at(-1)!.simulationTime-c.startTime-c.duration)>.001)return null;
+  }
+  const report=createTrafficReport({sessionId:task.sessionId,scenarioId:task.scenarioId,runId:task.runId,scenarioName,results:[],detection:null,mitigation:task,taskReport:true,now:new Date(task.endedAt ?? Date.now()).toISOString()});
+  return report ? {...report,version:1,taskId:task.id,sessionId:task.sessionId,...(task.decision?{decision:task.decision}:{}),source:task.sourceDetection?"detection":"diagnosis",outcome:task.outcome??"validated",title:`${scenarioName}${task.outcome==="advice_only"?"诊断与建议报告":"拥堵治理总报告"}`} : null;
 }
 
 export function trafficReportText(report: TrafficReport) {

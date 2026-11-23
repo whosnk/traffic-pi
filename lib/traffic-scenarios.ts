@@ -18,8 +18,8 @@ export type TrafficScenario = {
 export const chongqingScenario: TrafficScenario = {
   id: "abstreet:chongqing-yuzhong", name: "重庆渝中半岛", category: "urban",
   engine: "abstreet", visualization: "abstreet",
-  description: "工作日 08:00 合成交通，固定种子 42；主地图与拥堵治理验证。",
-  source: "A/B Street · cn/chongqing/yuzhong_core/weekday.bin",
+  description: "08:00 轻量合成交通 · 按人员保留30%，完整行程链 · 种子42；公交计划不变。",
+  source: "A/B Street · weekday-lite · 80,004人 / 160,008行程 · 种子42",
   capabilities: ["主地图", "拥堵检测", "信号方案验证"],
   availability: "implemented", availabilityNote: "已实现 · 加载后由控制桥确认就绪",
   entryTarget: "abstreet",
@@ -35,12 +35,13 @@ export const highwayScenario: TrafficScenario = {
 };
 
 export const abstreetScenarios = [
-  { ...chongqingScenario, label: "城市交通", mapPath: "../data/system/cn/chongqing/maps/yuzhong_core.bin", demandPath: "../data/system/cn/chongqing/scenarios/yuzhong_core/weekday.bin", scene: "weekday", time: "08:00:00", autoPlay: false, endTime: null },
-  { ...highwayScenario, label: "高速公路", mapPath: "../data/system/cn/chongqing/maps/highway-demo.bin", demandPath: "../data/system/cn/chongqing/scenarios/highway-demo/motorway.bin", scene: "motorway", time: "08:00:00", autoPlay: true, endTime: 8 * 3600 + 35 * 60 },
+  { ...chongqingScenario, label: "城市交通", mapPath: "../data/system/cn/chongqing/maps/yuzhong_core.bin", demandPath: "../data/system/cn/chongqing/scenarios/yuzhong_core/weekday-lite.bin", demandVersion: "weekday-lite-v1-seed42", snapshot: "../data/system/cn/chongqing/scenarios/yuzhong_core/weekday-lite-0800.bin", scene: "weekday-lite", time: "08:00:00", autoPlay: false, endTime: null },
+  { ...highwayScenario, label: "高速公路", mapPath: "../data/system/cn/chongqing/maps/highway-demo.bin", demandPath: "../data/system/cn/chongqing/scenarios/highway-demo/motorway.bin", demandVersion: "motorway-v1", snapshot: null, scene: "motorway", time: "08:00:00", autoPlay: true, endTime: 8 * 3600 + 35 * 60 },
 ] as const;
 export type AbstreetScenario = typeof abstreetScenarios[number];
-export function abstreetUrl(scenario: AbstreetScenario, standalone = false) {
-  return `/abstreet/abstreet.html?${scenario.demandPath}&--time=${scenario.time}${standalone && scenario.autoPlay ? "#autoplay" : ""}`;
+export function abstreetUrl(scenario: AbstreetScenario, standalone = false, fullInitialization = false) {
+  if (standalone) return `/?workspace=abstreet&standalone=1&scenario=${encodeURIComponent(scenario.id)}`;
+  return `/abstreet/abstreet.html?${scenario.demandPath}&--time=${scenario.time}${scenario.snapshot && !fullInitialization ? `&--startup-snapshot=${scenario.snapshot}` : ""}`;
 }
 export function sceneIdentityMatches(scenario: AbstreetScenario, state: { map?: string; scene?: string; randomSeed?: number }) {
   return state.map === scenario.mapPath && state.scene === scenario.scene && state.randomSeed === 42;

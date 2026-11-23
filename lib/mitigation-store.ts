@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { WorkflowTask } from "./traffic-workflow";
 import type { CongestionResult } from "./congestion-executor";
 import { abstreetRuntime } from "./abstreet-runtime";
+import { completeGovernanceReport } from "./governance-reports";
 import { mitigationSteps, type MitigationContext, type Observation, type SignalCandidate, type SignalPlan, type TrialComparison, type MitigationKind, type DemandStatus, type MeteringEntry, type MeteringStatus } from "./mitigation";
 
 export type MitigationTask = WorkflowTask & {
@@ -13,6 +14,7 @@ export type MitigationTask = WorkflowTask & {
   diagnosisObservations?: Observation[];
   preset?: boolean;
   sourceDetection?: CongestionResult;
+  diagnosisStart?: { collectedAt: string; context: MitigationContext; metrics: unknown; state: Record<string, unknown> };
   originalPlan?: SignalPlan | null; baselineSamples?: Observation[]; candidateSamples?: Observation[];
   liveSignal?: SignalPlan | null; signalError?: string; signalReadAt?: number;
   planApplied?: boolean; previewStage?: number; pauseRequested?: boolean; observationPaused?: boolean; roundDeadline?: number;
@@ -72,6 +74,8 @@ export const mitigationStore = {
     if (status === "failed" && message.includes("恢复失败")) recovery.add(`${sessionId}:${id}`);
     const endedAt=Date.now();
     this.update(sessionId,id,{status,message,endedAt,liveSignal:null,signalError:undefined,meteringStatus:status==="completed"?task.meteringStatus:null,meteringError:undefined,planApplied:status==="completed"?task.planApplied:false,previewStage:undefined,pauseRequested:false,observationPaused:false,roundDeadline:undefined,panelOpen:status!=="cancelled",calls:task.calls.map(c=>c.endedAt?c:{...c,endedAt,error:status==="completed"?undefined:message})});
+    const finished=this.get(sessionId);
+    if(finished?.id===id && status==="completed")completeGovernanceReport(finished);
   },
   cancel(sessionId: string, message = "任务已取消，正在恢复本轮开始状态…") {
     const task = this.get(sessionId); if (!task || !["running","awaiting_selection","awaiting_decision"].includes(task.status)) return;

@@ -108,3 +108,4 @@
 .mitigationDock footer button { min-height:36px; }
 .mitigationDock .diagnosis { padding:8px; }
 @media(max-width:640px) { .modalBackdrop { padding:0; align-items:end; } .mitigationDialog { width:100%; max-height:88dvh; border-radius:14px 14px 0 0; padding:16px; } .candidateGrid { grid-template-columns:1fr; } }
+.fullInitialization { position: absolute; z-index: 8; left: 20px; bottom: 65px; padding: 10px 14px; border: 1px solid var(--sim-border); border-radius: 6px; color: var(--sim-text); background: var(--sim-panel); cursor: pointer; }

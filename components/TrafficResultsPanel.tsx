@@ -10,6 +10,7 @@ import { MeteringDetails } from "./MeteringDetails";
 import { SimtrendResult } from "./SimtrendResult";
 import type { SimtrendResult as SimtrendResultData } from "@/lib/simtrend-types";
 import type { IncidentDraftResult } from "@/lib/simtrend-draft";
+import { congestionCategory } from "@/lib/congestion";
 import type { CongestedRoad } from "@/lib/congestion";
 import type { CongestionResult } from "@/lib/congestion-executor";
 import type { TrialComparison } from "@/lib/mitigation";
@@ -45,7 +46,9 @@ export function TrafficResultsPanel({ results, expandedId, onSelect, onClose, on
   const [error, setError] = useState("");
   useAbstreetRuntime();
   const task=useMitigationTask(sessionId ?? null);
-  const [tab,setTab]=useState<"current"|"history">("history");
+  const [tab,setTab]=useState<"current"|"history"|"object">("history");
+  const [hasObject,setHasObject]=useState(false);
+  useEffect(()=>{const show=()=>{setHasObject(true);setTab("object");};const close=()=>{setHasObject(false);setTab(previous=>previous==="object"?"history":previous);};window.addEventListener("traffic-open-object",show);window.addEventListener("traffic-close-object",close);return()=>{window.removeEventListener("traffic-open-object",show);window.removeEventListener("traffic-close-object",close);};},[]);
   const current=!!task && !task.preset && abstreetRuntime.matches(task);
   useEffect(()=>{if(task?.panelOpen && !task.preset)setTab("current");},[task?.id,task?.panelOpen,task?.preset]);
   const start = (roadId: number, result: CongestionResult, preset = false) => {
@@ -53,8 +56,10 @@ export function TrafficResultsPanel({ results, expandedId, onSelect, onClose, on
     else setError("");
   };
   return <aside className="traffic-results" aria-label="分析结果">
-    <header><div><strong>分析结果</strong><small>{results.length} 项 · 当前页面临时保存</small></div><button type="button" onClick={onClose} aria-label="收起分析结果">收起</button></header>
-    <div className="traffic-result-tabs" role="group" aria-label="治理与历史结果"><button type="button" aria-pressed={tab==="current"} onClick={()=>{setTab("current");if(sessionId)mitigationStore.panel(sessionId,true);}}>当前治理</button><button type="button" aria-pressed={tab==="history"} onClick={()=>{setTab("history");if(sessionId)mitigationStore.panel(sessionId,false);}}>历史结果 · {results.length}</button></div>
+    <header><div><strong>分析结果</strong><small>{results.length} 项 · 当前页面临时保存</small></div><button type="button" onClick={()=>{window.dispatchEvent(new Event("traffic-dismiss-object"));onClose();}} aria-label="收起分析结果">收起</button></header>
+    <div className="traffic-result-tabs" role="group" aria-label="治理与历史结果"><button type="button" aria-pressed={tab==="current"} onClick={()=>{window.dispatchEvent(new Event("traffic-dismiss-object"));setTab("current");if(sessionId)mitigationStore.panel(sessionId,true);}}>当前治理</button><button type="button" aria-pressed={tab==="history"} onClick={()=>{window.dispatchEvent(new Event("traffic-dismiss-object"));setTab("history");if(sessionId)mitigationStore.panel(sessionId,false);}}>历史结果 · {results.length}</button></div>
+    {hasObject && <button type="button" aria-pressed={tab==="object"} onClick={()=>setTab("object")}>对象详情</button>}
+    <div id="traffic-object-host" hidden={tab!=="object"}/>
     <div id="traffic-mitigation-host" className="traffic-mitigation-host" hidden={tab!=="current" || !current || !task?.panelOpen}/>
     {tab==="current" && (!current || !task?.panelOpen) && <div className="traffic-results-empty"><strong>{current?"治理面板已收起":"暂无当前治理任务"}</strong><p>从拥堵道路开始真实溯源，可用治理方案、执行记录和两轮验证将在这里展示。</p>{current && <button type="button" onClick={()=>sessionId&&mitigationStore.panel(sessionId,true)}>打开当前治理</button>}</div>}
     {error && <p role="alert">{error}</p>}
@@ -77,7 +82,7 @@ export function TrafficResultsPanel({ results, expandedId, onSelect, onClose, on
             {!abstreetRuntime.matches(result) && <small>历史批次 · 仅供查阅，请在当前场景重新检测。</small>}
             {mitigationStore.switchBlocked() && <small>当前任务未结束或恢复未确认，请先处理当前任务。</small>}
             <details><summary>其他方式</summary><small>预设参数模型 · 不修改真实配时</small><button type="button" disabled={!sessionId || mitigationStore.switchBlocked() || !abstreetRuntime.matches(result)} onClick={()=>start(road.roadId,result.data as CongestionResult,true)}>预设模型推演</button></details>
-            <p>道路 ID {road.roadId} · 排队 {road.queueVehicles} 辆 · 历史平均车速 {road.meanVehicleSpeedKph.toFixed(1)} km/h<br />平均累计延误：{Number.isFinite(road.meanVehicleDelaySeconds) ? `${road.meanVehicleDelaySeconds!.toFixed(1)} 秒` : "未提供"}</p>
+            <p>{congestionCategory(road)} · 道路 ID {road.roadId} · 排队 {road.queueVehicles} 辆 · 历史平均车速 {road.meanVehicleSpeedKph.toFixed(1)} km/h<br />平均累计延误：{Number.isFinite(road.meanVehicleDelaySeconds) ? `${road.meanVehicleDelaySeconds!.toFixed(1)} 秒` : "未提供"}</p>
           </div>)}
           <small>{String((result.data as Record<string, unknown>).rule)} {String((result.data as Record<string, unknown>).samplingNote)}</small>
         </div>}

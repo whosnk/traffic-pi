@@ -37,3 +37,7 @@
 .empty h3 { color: var(--text); font-size: 19px; margin: 0 0 16px; }
 .empty p { margin: 12px 0; font-size: 14px; }
 @media (max-width: 640px) { .entry { align-items: flex-start; } .generate { padding: 8px 12px; } .dialog { width: calc(100vw - 16px); height: calc(100dvh - 24px); } .header, .footer { padding: 12px 15px; } .body { padding: 18px 15px; } .paper h1 { font-size: 21px; } .footer { flex-wrap: wrap; } .footer > div { width: 100%; justify-content: flex-end; } .empty { margin: 30px auto; } }
+.tabs { display: flex; gap: 8px; padding: 10px 24px; border-bottom: 1px solid var(--border); }
+.tabs button, .history button { color: var(--text); background: var(--bg-hover); border: 1px solid var(--border); border-radius: 5px; padding: 8px 12px; cursor: pointer; }
+.tabs button[aria-pressed="true"] { color: var(--accent); }
+.history { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
