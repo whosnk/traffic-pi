@@ -18,6 +18,9 @@ import { abstreetScenarios, abstreetUrl, sceneIdentityMatches, scenarioActionRea
 import { abstreetRuntime, useAbstreetRuntime } from "@/lib/abstreet-runtime";
 import { TrafficReportButton } from "./TrafficReportButton";
 import { SimulationObjectPanel, type SelectedSimulationObject } from "./SimulationObjectPanel";
+import { LocalSumoPlaybackBar } from "./LocalSumoPlaybackBar";
+import { buildSumoOverlayPayload, runLocalSumoSolve, type LocalSumoResult, type LocalSumoStrategy, type LocalSumoSubnetwork } from "@/lib/local-sumo";
+import { trafficResultStore } from "@/lib/traffic-results";
 
 type SimulationState = { busy?: boolean; taskLocked?:boolean; map?: string; randomSeed?: number; paused: boolean; speedMultiplier: number; simulationTime: number; scene?: string; simulationClock?: string; capabilities?: string[] };
 type ViewState = { width: number; height: number; moving: boolean; anchor?: { x: number; y: number } | null };
@@ -56,6 +59,14 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
   const [following, setFollowing] = useState(true);
   const [viewResult, setViewResult] = useState<CongestionResult | null>(null);
   const [selectedObject,setSelectedObject]=useState<SelectedSimulationObject|null>(null);
+  const [localSumo, setLocalSumo] = useState<LocalSumoResult | null>(null);
+  const [localSumoBusy, setLocalSumoBusy] = useState(false);
+  const [sumoRound, setSumoRound] = useState<"baseline" | "candidate">("candidate");
+  const [sumoFrame, setSumoFrame] = useState(0);
+  const [sumoPlaying, setSumoPlaying] = useState(false);
+  const [sumoSpeed, setSumoSpeed] = useState(2);
+  const lastSumoTarget = useRef<{ roadId?: number; intersectionId?: number } | null>(null);
+  const sumoAbort = useRef<AbortController | null>(null);
   const [pageVisible,setPageVisible]=useState(true);
   const visible=useRef(open);
   visible.current=open&&pageVisible;
@@ -114,6 +125,97 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
     }).catch(error=>setError(String(error)));
   },[onViewResults,runtime.runId]);
   const showObjectRef=useRef(showObject);showObjectRef.current=showObject;
+  const closeLocalSumo = useCallback(() => {
+    sumoAbort.current?.abort();
+    setSumoPlaying(false);
+    setLocalSumo(null);
+    setSumoFrame(0);
+    void rawRequest.current("clear_sumo_overlay").catch(() => {});
+  }, []);
+  const runLocalSumo = useCallback(async (target: { roadId?: number; intersectionId?: number; strategy?: LocalSumoStrategy }) => {
+    if (!bridgeReady || !city) { setError("请等待重庆城市场景控制就绪后再运行 SUMO 局部仿真。"); return; }
+    if (mitigationStore.switchBlocked()) { setError("当前存在未完成的治理任务，请先完成或取消。"); return; }
+    sumoAbort.current?.abort();
+    const controller = new AbortController();
+    sumoAbort.current = controller;
+    setLocalSumoBusy(true);
+    setError("");
+    setSumoPlaying(false);
+    lastSumoTarget.current = { roadId: target.roadId, intersectionId: target.intersectionId };
+    try {
+      await rawRequest.current("pause", {}, controller.signal);
+      const subnetwork = await rawRequest.current("export_local_subnetwork", {
+        ...(target.roadId !== undefined ? { roadId: target.roadId } : {}),
+        ...(target.intersectionId !== undefined ? { intersectionId: target.intersectionId } : {}),
+        hops: 2,
+      }, controller.signal) as LocalSumoSubnetwork;
+      if (subnetwork.subnetworkRoadIds?.length) {
+        void rawRequest.current("fit_roads", {
+          roadIds: subnetwork.subnetworkRoadIds,
+          smooth: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        }).catch(() => {});
+      }
+      const solved = await runLocalSumoSolve({
+        subnetwork,
+        strategy: target.strategy ?? "auto",
+        durationSeconds: 300,
+        seed: subnetwork.randomSeed ?? 42,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setLocalSumo(solved);
+      setSumoRound("candidate");
+      setSumoFrame(0);
+      setSumoPlaying(true);
+      if (currentSession.current) {
+        trafficResultStore.add(currentSession.current, {
+          id: `local-sumo-${Date.now()}`,
+          scenarioId: abstreetRuntime.get().scenarioId,
+          runId: abstreetRuntime.get().runId,
+          type: "evaluate_mitigation_plan",
+          title: `SUMO 2跳精仿 · ${solved.targetRoadName || `道路 ${solved.targetRoadId ?? ""}`}`,
+          receivedAt: Date.now(),
+          toolName: "local_sumo_2hop",
+          simulationTime: subnetwork.simulationTime,
+          unread: true,
+          data: {
+            type: "traffic-pi-mitigation",
+            taskId: `local-sumo-${Date.now()}`,
+            status: "completed",
+            kind: solved.strategy,
+            roadId: solved.targetRoadId,
+            simulationTime: subnetwork.simulationTime,
+            message: `${solved.comparison.message}（${solved.subnetworkStats.nodeCount} 路口 / ${solved.subnetworkStats.roadCount} 道路）`,
+            evidence: solved.strategyDescription,
+            comparison: solved.comparison,
+          },
+        });
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (sumoAbort.current === controller) setLocalSumoBusy(false);
+    }
+  }, [bridgeReady, city]);
+  useEffect(() => {
+    if (!localSumo) return;
+    const payload = buildSumoOverlayPayload(localSumo, sumoRound, sumoFrame);
+    if (!payload) return;
+    void rawRequest.current("set_sumo_overlay_frame", payload).catch(() => {});
+  }, [localSumo, sumoRound, sumoFrame]);
+  useEffect(() => {
+    if (!localSumo || !sumoPlaying) return;
+    const total = (sumoRound === "baseline" ? localSumo.playback.baselineFrames : localSumo.playback.candidateFrames).length;
+    if (total <= 1) return;
+    const stepMs = Math.max(45, Math.round((localSumo.playback.frameStepSeconds * 1000) / Math.max(1, sumoSpeed)));
+    const timer = setInterval(() => {
+      setSumoFrame((prev) => (prev + 1 >= total ? 0 : prev + 1));
+    }, stepMs);
+    return () => clearInterval(timer);
+  }, [localSumo, sumoPlaying, sumoRound, sumoSpeed]);
+  useEffect(() => {
+    closeLocalSumo();
+  }, [runtime.runId, closeLocalSumo]);
   useEffect(()=>{const close=()=>{objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));};window.addEventListener("traffic-dismiss-object",close);return()=>window.removeEventListener("traffic-dismiss-object",close);},[]);
   useEffect(()=>{anchorDirty.current=true;},[selectedRoad,size.width,size.height]);
   useEffect(()=>{const change=()=>setPageVisible(!document.hidden);change();document.addEventListener("visibilitychange",change);return()=>document.removeEventListener("visibilitychange",change);},[]);
@@ -694,6 +796,7 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
             <dl><div><dt>排队车辆</dt><dd>{road.queueVehicles} 辆</dd></div><div><dt>平均车速</dt><dd>{road.meanVehicleSpeedKph.toFixed(1)} km/h</dd></div><div><dt>平均累计延误</dt><dd>{Number.isFinite(road.meanVehicleDelaySeconds) ? `${road.meanVehicleDelaySeconds!.toFixed(1)} 秒` : "未提供"}</dd></div><div><dt>车辆流量</dt><dd>{Number.isFinite((road as {flowVehiclesPerHour?: number}).flowVehiclesPerHour) ? `${(road as {flowVehiclesPerHour?: number}).flowVehiclesPerHour} 辆/小时` : "未提供"}</dd></div></dl>
             <small>采集于 {new Date(result!.metricsCollectedAt).toLocaleTimeString()} · 历史行程平均车速，非瞬时测速 · 接口样本 {result!.sampledRoadCount} 条道路</small>
             <button type="button" disabled={mitigationBusy || task?.status==="running"} onClick={()=>{if(!startMitigation(sessionId,road.roadId,undefined,result))setError("Agent 正忙，请等待当前任务结束后重试。");}}>分析缓解方案</button>
+            <button type="button" disabled={!bridgeReady || !city || mitigationBusy || localSumoBusy} onClick={() => void runLocalSumo({ roadId: road.roadId, strategy: "auto" })}>{localSumoBusy ? "SUMO 2跳求解中…" : "⚡ SUMO 2跳极速验证"}</button>
             <details><summary>其他方式</summary><small>预设参数模型；不修改真实配时。</small><button type="button" disabled={mitigationBusy || task?.status==="running"} onClick={()=>{if(!startMitigation(sessionId,road.roadId,undefined,result,true))setError("Agent 正忙，请等待后重试。");}}>预设模型推演</button></details>
             <div className={styles.roadNavigation}><button type="button" disabled={roadIndex <= 0 || task?.status === "running"} onClick={() => { setFollowing(true); void focus(result!.roads[roadIndex - 1].roadId).catch(error => setError(String(error))); }}>← 上一处</button><button type="button" disabled={roadIndex >= result!.roads.length - 1 || task?.status === "running"} onClick={() => { setFollowing(true); void focus(result!.roads[roadIndex + 1].roadId).catch(error => setError(String(error))); }}>下一处 →</button></div>
           </ObjectDetails>}
@@ -723,6 +826,31 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
         }} onFocus={roadId=>{interruptCamera();void focus(roadId).catch(error=>setError(String(error)));}} onPause={()=>{
           if(sessionId)mitigationStore.update(sessionId,mitigation.id,{pauseRequested:!mitigation.pauseRequested});
         }} onClose={()=>sessionId&&mitigationStore.panel(sessionId,false)} onChoose={chooseMitigation} onCancel={cancelMitigation} />}
+        {open && localSumo && (
+          <LocalSumoPlaybackBar
+            result={localSumo}
+            loading={localSumoBusy}
+            round={sumoRound}
+            frameIndex={sumoFrame}
+            playing={sumoPlaying}
+            speed={sumoSpeed}
+            onRoundChange={setSumoRound}
+            onFrameChange={(idx) => { setSumoPlaying(false); setSumoFrame(idx); }}
+            onTogglePlay={() => setSumoPlaying((v) => !v)}
+            onSpeedChange={setSumoSpeed}
+            onRerunStrategy={(strategy) => {
+              const target = lastSumoTarget.current ?? { roadId: localSumo.targetRoadId ?? undefined, intersectionId: localSumo.centerIntersectionId };
+              void runLocalSumo({ ...target, strategy });
+            }}
+            onFocusSubnetwork={() => {
+              if (localSumo.subnetworkRoadIds.length) {
+                interruptCamera();
+                void rawRequest.current("fit_roads", { roadIds: localSumo.subnetworkRoadIds, smooth: true }).catch(() => {});
+              }
+            }}
+            onClose={closeLocalSumo}
+          />
+        )}
         <div className={styles.viewActions} aria-label="地图操作">
           {nativeUi ? <button type="button" onClick={() => { void control("set_native_ui", { enabled: false }).then(ok => { if (ok) setNativeUi(false); }); }}>返回统一界面</button> : <>
             <button type="button" disabled={!bridgeReady} onClick={() => { interruptCamera(); void control("zoom_view", { factor: 1.4 }); }} aria-label="放大地图">＋</button>
@@ -741,6 +869,6 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
       </div>
       <footer className={styles.footer}><span>{city ? "轻量需求 · 80,004人 / 160,008行程 · 30%人员完整行程链 · 种子42 · 公交计划不变" : "Traffic Pi 合成路网与需求 · A/B Street v0.3.49 · 车辆供给至 08:32"}</span><span>无任务时离开自动暂停 · 返回恢复</span></footer>
     </section>
-    {open && selectedObject && !mitigationBusy && <SimulationObjectPanel object={selectedObject} request={objectRequest} onSelect={showObject} onClose={()=>{objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));}}/>}
+    {open && selectedObject && !mitigationBusy && <SimulationObjectPanel object={selectedObject} request={objectRequest} onSelect={showObject} onLocalSumo={city ? (target) => void runLocalSumo(target) : undefined} localSumoBusy={localSumoBusy} onClose={()=>{objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));}}/>}
   </>;
 }

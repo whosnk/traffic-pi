@@ -1,0 +1,235 @@
+.bar {
+  position: absolute;
+  z-index: 6;
+  left: 14px;
+  right: 14px;
+  bottom: 52px;
+  margin: 0 auto;
+  max-width: 920px;
+  background: color-mix(in srgb, var(--sim-surface, var(--bg-panel)) 95%, #0f172a);
+  color: var(--sim-text, var(--text));
+  border: 1px solid color-mix(in srgb, #38bdf8 45%, var(--sim-border, var(--border)));
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(14px);
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.engineBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, #0284c7 18%, transparent);
+  color: #0369a1;
+}
+
+:global(html.dark) .engineBadge {
+  background: color-mix(in srgb, #38bdf8 22%, transparent);
+  color: #7dd3fc;
+}
+
+.identity small {
+  font-size: 11px;
+  color: var(--sim-muted, var(--text-muted));
+}
+
+.roundSwitch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--sim-border, var(--border)) 35%, transparent);
+}
+
+.roundSwitch button {
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sim-muted, var(--text-muted));
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.roundSwitch button[aria-pressed="true"] {
+  background: var(--bg-panel);
+  color: var(--sim-accent, var(--accent));
+  border-color: color-mix(in srgb, var(--sim-accent, var(--accent)) 45%, var(--border));
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actions button,
+.playBtn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--sim-border, var(--border));
+  background: var(--bg-panel);
+  color: var(--sim-text, var(--text));
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.actions button:hover:not(:disabled),
+.playBtn:hover {
+  border-color: var(--sim-accent, var(--accent));
+  color: var(--sim-accent, var(--accent));
+}
+
+.closeBtn {
+  color: #b54020 !important;
+}
+
+.timelineRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slider {
+  flex: 1;
+  accent-color: #2aa796;
+  cursor: pointer;
+}
+
+.clock {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sim-muted, var(--text-muted));
+}
+
+.speedSelect {
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--sim-border, var(--border));
+  background: var(--bg-panel);
+  color: var(--sim-text, var(--text));
+  font-size: 11px;
+}
+
+.kpiStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 11px;
+  padding-top: 4px;
+  border-top: 1px solid var(--sim-border, var(--border));
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiStrip strong {
+  color: var(--sim-text, var(--text));
+  margin-right: 4px;
+}
+
+.delta {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+
+.delta[data-tone="improved"] {
+  background: #dff5ec;
+  color: #166a54;
+}
+
+.delta[data-tone="worsened"] {
+  background: #ffece6;
+  color: #b54020;
+}
+
+:global(html.dark) .delta[data-tone="improved"] {
+  background: #183d33;
+  color: #7ae0c6;
+}
+
+:global(html.dark) .delta[data-tone="worsened"] {
+  background: #49221b;
+  color: #f7a28c;
+}
+
+.legend {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sim-muted, var(--text-muted));
+  font-size: 10px;
+}
+
+.legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.detailsBox {
+  border-top: 1px solid var(--sim-border, var(--border));
+  padding-top: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.detailsBox p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--sim-muted, var(--text-muted));
+}
+
+.tableWrap {
+  max-height: 150px;
+  overflow: auto;
+}
+
+.detailsBox table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.detailsBox th,
+.detailsBox td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--sim-border, var(--border));
+  text-align: left;
+}
+
+.detailsBox tr[data-target="true"] {
+  background: color-mix(in srgb, var(--sim-accent, var(--accent)) 10%, transparent);
+}

@@ -39,5 +39,57 @@
 @media (max-width: 640px) { .entry { align-items: flex-start; } .generate { padding: 8px 12px; } .dialog { width: calc(100vw - 16px); height: calc(100dvh - 24px); } .header, .footer { padding: 12px 15px; } .body { padding: 18px 15px; } .paper h1 { font-size: 21px; } .footer { flex-wrap: wrap; } .footer > div { width: 100%; justify-content: flex-end; } .empty { margin: 30px auto; } }
 .tabs { display: flex; gap: 8px; padding: 10px 24px; border-bottom: 1px solid var(--border); }
 .tabs button, .history button { color: var(--text); background: var(--bg-hover); border: 1px solid var(--border); border-radius: 5px; padding: 8px 12px; cursor: pointer; }
-.tabs button[aria-pressed="true"] { color: var(--accent); }
+.tabs button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .history { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.showcaseSection { margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.showcaseNote { font-size: 12px; color: var(--text-muted); margin: 0 0 10px; }
+.showcaseGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 10px; }
+.historyCard { border: 1px solid var(--border); border-radius: 9px; background: var(--bg); overflow: hidden; transition: border-color 140ms ease; }
+.historyCard[data-selected="true"] { border-color: #237e77; box-shadow: 0 0 0 2px color-mix(in srgb, #237e77 20%, transparent); }
+:global(html.dark) .historyCard[data-selected="true"] { border-color: #57ceb7; box-shadow: 0 0 0 2px color-mix(in srgb, #57ceb7 20%, transparent); }
+.historyCardBtn { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 11px 12px; text-align: left; background: transparent; border: 0; color: var(--text); cursor: pointer; }
+.historyCardBtn:hover { background: var(--bg-hover); }
+.historyCardBtn strong { font-size: 13px; line-height: 1.4; }
+.historyCardBtn small { font-size: 11px; color: var(--text-muted); }
+.historyCardTop { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.historyCardFoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); }
+.historyCardFoot button { padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-panel); color: var(--text); cursor: pointer; font-size: 11px; }
+.visualHero { margin: 16px 0 22px; padding: 16px; border: 1px solid color-mix(in srgb, #237e77 28%, var(--border)); border-radius: 10px; background: color-mix(in srgb, #57ceb7 6%, var(--bg)); display: grid; gap: 14px; }
+.visualBadges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.measureBadge, .outcomeBadge, .targetBadge, .deltaTag { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.measureBadge { background: color-mix(in srgb, #237e77 16%, transparent); color: #1b6963; }
+:global(html.dark) .measureBadge { background: color-mix(in srgb, #57ceb7 20%, transparent); color: #7ce2c8; }
+.outcomeBadge { background: var(--bg-hover); color: var(--text); }
+.outcomeBadge[data-tone="improved"], .deltaTag[data-tone="improved"] { background: #dff5ec; color: #166a54; }
+.outcomeBadge[data-tone="worsened"], .deltaTag[data-tone="worsened"] { background: #ffece6; color: #b54020; }
+:global(html.dark) .outcomeBadge[data-tone="improved"], :global(html.dark) .deltaTag[data-tone="improved"] { background: #183d33; color: #7ae0c6; }
+:global(html.dark) .outcomeBadge[data-tone="worsened"], :global(html.dark) .deltaTag[data-tone="worsened"] { background: #49221b; color: #f7a28c; }
+.targetBadge { background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-muted); font-weight: 500; }
+.deltaTag { border-radius: 4px; font-size: 10px; padding: 1px 6px; background: var(--bg-hover); color: var(--text-muted); }
+.heroKpiGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.heroKpi { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); min-width: 0; }
+.heroKpi > span:first-child { font-size: 11px; color: var(--text-muted); }
+.heroKpi > strong { font-size: 20px; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--text); }
+.heroKpi > small { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roadBarsCard { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); display: grid; gap: 10px; }
+.roadBarsHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.barLegend { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); }
+.barLegend span { display: inline-flex; align-items: center; gap: 5px; }
+.legendBase, .legendCand { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.legendBase { background: #95a3b1; }
+.legendCand { background: #2aa796; }
+.roadBarList { display: grid; gap: 10px; }
+.roadBarItem { display: grid; gap: 5px; padding: 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
+.roadBarItem[data-target="true"] { border-color: color-mix(in srgb, #237e77 45%, var(--border)); }
+.roadBarTitle { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; }
+.roadBarTitle em { font-style: normal; font-size: 10px; padding: 1px 5px; margin-right: 6px; border-radius: 4px; background: color-mix(in srgb, #237e77 18%, transparent); color: #1b6963; }
+:global(html.dark) .roadBarTitle em { color: #7ce2c8; }
+.dualBarRow { display: grid; gap: 4px; }
+.barPair { display: grid; grid-template-columns: 1fr 56px; align-items: center; gap: 8px; }
+.barPair small { text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.barTrack { height: 8px; border-radius: 4px; background: var(--bg-hover); overflow: hidden; }
+.barBase, .barCand { display: block; height: 100%; border-radius: 4px; }
+.barBase { background: #95a3b1; }
+.barCand { background: #2aa796; }
+.barCand[data-tone="worsened"] { background: #dc6747; }
+@media (max-width: 720px) { .heroKpiGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

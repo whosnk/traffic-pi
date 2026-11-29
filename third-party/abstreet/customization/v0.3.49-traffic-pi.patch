@@ -1041,10 +1041,10 @@ index 0000000..ba7a47b
 +}
 diff --git a/apps/game/src/traffic_pi.rs b/apps/game/src/traffic_pi.rs
 new file mode 100644
-index 0000000..2a94df9
+index 0000000..ea58dce
 --- /dev/null
 +++ b/apps/game/src/traffic_pi.rs
-@@ -0,0 +1,966 @@
+@@ -0,0 +1,975 @@
 +use std::collections::BTreeMap;
 +
 +use anyhow::{bail, Context, Result};
@@ -1161,9 +1161,11 @@ index 0000000..2a94df9
 +    demand_visual: Option<sim::DemandCandidate>,
 +    metering_prepared: Option<sim::MeteringPreparation>,
 +    metering_visual: Option<sim::MeteringCandidate>,
++    sumo_overlay: Option<SumoOverlay>,
 +}
 +
 +include!("traffic_mitigation.rs");
++include!("traffic_sumo.rs");
 +
 +fn seconds(app: &App) -> f64 {
 +    (app.primary.sim.time() - Time::START_OF_DAY).inner_seconds()
@@ -1310,7 +1312,7 @@ index 0000000..2a94df9
 +    fn state(&self, app: &App, panel: &TimePanel) -> Value {
 +        json!({"simulationTime":seconds(app),"paused":panel.is_paused(),"speedMultiplier":panel.traffic_pi_speed(),
 +            "map":app.primary.map.get_name().path(),"scene":app.primary.sim.get_run_name(),"scenario":app.primary.sim.get_run_name(),"randomSeed":app.primary.current_flags.sim_flags.rng_seed,"simulationClock":app.primary.sim.time().ampm_tostring(),
-+            "capabilities":["traffic-pi-ui-v1","traffic-pi-mitigation-v1","traffic-pi-signal-visual-v1","traffic-pi-demand-management-v1","traffic-pi-entrance-metering-v1","traffic-pi-intersection-origins-v1","traffic-pi-unified-objects-v1","traffic-pi-startup-snapshot-v1"],"population":app.primary.sim.num_ppl().0,"activeAgents":app.primary.sim.num_active_agents(),"vehicles":json!({"cars":app.primary.sim.num_commuters_vehicles().sov_drivers,"buses":app.primary.sim.num_commuters_vehicles().buses,"bicycles":app.primary.sim.num_commuters_vehicles().cyclists}),"demandProfile":if app.primary.sim.get_run_name()=="weekday-lite" {"30% people, full trip chains; seed42; unchanged buses"} else {"original demand"},"busy":self.advance.is_some(),"taskLocked":self.task_owner.is_some()})
++            "capabilities":["traffic-pi-ui-v1","traffic-pi-mitigation-v1","traffic-pi-signal-visual-v1","traffic-pi-demand-management-v1","traffic-pi-entrance-metering-v1","traffic-pi-intersection-origins-v1","traffic-pi-unified-objects-v1","traffic-pi-startup-snapshot-v1","traffic-pi-local-sumo-v1"],"population":app.primary.sim.num_ppl().0,"activeAgents":app.primary.sim.num_active_agents(),"vehicles":json!({"cars":app.primary.sim.num_commuters_vehicles().sov_drivers,"buses":app.primary.sim.num_commuters_vehicles().buses,"bicycles":app.primary.sim.num_commuters_vehicles().cyclists}),"demandProfile":if app.primary.sim.get_run_name()=="weekday-lite" {"30% people, full trip chains; seed42; unchanged buses"} else {"original demand"},"busy":self.advance.is_some(),"taskLocked":self.task_owner.is_some()})
 +    }
 +
 +    fn roads(&self, app: &App, selected: Option<Vec<usize>>) -> Result<Vec<Value>> {
@@ -1912,6 +1914,12 @@ index 0000000..2a94df9
 +                }
 +                json!({"comparable":true,"changes":changes,"startTimeSeconds":a.start,"durationSeconds":a.duration,"scene":a.scenario,"randomSeed":app.primary.current_flags.sim_flags.rng_seed,"simulationTime":seconds(app)})
 +            }
++            "export_local_subnetwork" => self.export_local_subnetwork(app, p)?,
++            "set_sumo_overlay_frame" => self.set_sumo_overlay_frame(app, p)?,
++            "clear_sumo_overlay" => {
++                self.sumo_overlay = None;
++                json!({"cleared": true})
++            }
 +            _ => bail!("Unknown Traffic Pi action: {}", action),
 +        };
 +        Ok(Some(value))
@@ -2009,6 +2017,550 @@ index 0000000..2a94df9
 +                }
 +            }
 +        }
++        self.draw_sumo_overlay(g, app);
++    }
++}
+diff --git a/apps/game/src/traffic_sumo.rs b/apps/game/src/traffic_sumo.rs
+new file mode 100644
+index 0000000..1d42ac6
+--- /dev/null
++++ b/apps/game/src/traffic_sumo.rs
+@@ -0,0 +1,537 @@
++struct SumoVehicleDraw {
++    x: f64,
++    y: f64,
++    angle_deg: f64,
++    speed_mps: f64,
++    role: String,
++    road_id: Option<RoadID>,
++    dir: String,
++    lane_idx: usize,
++    frac: f64,
++}
++
++struct SumoSignalDraw {
++    x1: f64,
++    y1: f64,
++    x2: f64,
++    y2: f64,
++    state: String,
++}
++
++struct SumoOverlay {
++    subnetwork_roads: Vec<RoadID>,
++    target_road: Option<RoadID>,
++    vehicles: Vec<SumoVehicleDraw>,
++    signals: Vec<SumoSignalDraw>,
++    road_queues: Vec<(RoadID, f64)>,
++    label: String,
++    anchor: Option<Pt2D>,
++}
++
++impl TrafficPi {
++    fn export_local_subnetwork(&self, app: &App, p: &Value) -> Result<Value> {
++        let map = &app.primary.map;
++        let sim = &app.primary.sim;
++        let hops = p["hops"].as_u64().unwrap_or(2).clamp(1, 3) as usize;
++        let target_road_id = if p["roadId"].is_u64() {
++            let rid = RoadID(index(p, "roadId")?);
++            map.maybe_get_r(rid).context("Target road does not exist")?;
++            Some(rid)
++        } else {
++            None
++        };
++
++        let center_i = if p["intersectionId"].is_u64() {
++            let iid = IntersectionID(index(p, "intersectionId")?);
++            map.maybe_get_i(iid)
++                .context("Target intersection does not exist")?;
++            iid
++        } else if let Some(rid) = target_road_id {
++            let road = map.get_r(rid);
++            let mut best: Option<(usize, usize, IntersectionID)> = None;
++            for iid in [road.src_i, road.dst_i] {
++                let incoming: Vec<_> = road
++                    .lanes
++                    .iter()
++                    .filter(|l| l.is_driving() && l.dst_i == iid)
++                    .collect();
++                if incoming.is_empty() {
++                    continue;
++                }
++                let queue: usize = incoming
++                    .iter()
++                    .map(|l| {
++                        sim.get_draw_cars(Traversable::Lane(l.id), map)
++                            .iter()
++                            .filter(|c| {
++                                c.status != CarStatus::Parked
++                                    && sim.agent_properties(map, AgentID::Car(c.id)).waiting_here
++                                        > Duration::ZERO
++                            })
++                            .count()
++                    })
++                    .sum();
++                let sig_bonus = usize::from(map.get_i(iid).is_traffic_signal());
++                let score = (queue, sig_bonus, iid);
++                if best.map(|b| (score.0, score.1) > (b.0, b.1)).unwrap_or(true) {
++                    best = Some(score);
++                }
++            }
++            best.map(|b| b.2).unwrap_or(road.dst_i)
++        } else {
++            bail!("Missing roadId or intersectionId for local subnetwork export");
++        };
++
++        let mut visited: BTreeMap<IntersectionID, usize> = BTreeMap::new();
++        let mut queue = std::collections::VecDeque::new();
++        visited.insert(center_i, 0);
++        queue.push_back((center_i, 0usize));
++        if let Some(rid) = target_road_id {
++            let r = map.get_r(rid);
++            let other = if r.src_i == center_i { r.dst_i } else { r.src_i };
++            if !visited.contains_key(&other) {
++                visited.insert(other, 1);
++                queue.push_back((other, 1));
++            }
++        }
++
++        const MAX_NODES: usize = 64;
++        while let Some((curr, depth)) = queue.pop_front() {
++            if depth >= hops {
++                continue;
++            }
++            for rid in &map.get_i(curr).roads {
++                let r = map.get_r(*rid);
++                if !r.lanes.iter().any(|l| l.is_driving()) {
++                    continue;
++                }
++                let next = if r.src_i == curr { r.dst_i } else { r.src_i };
++                if !visited.contains_key(&next) && visited.len() < MAX_NODES {
++                    visited.insert(next, depth + 1);
++                    queue.push_back((next, depth + 1));
++                }
++            }
++        }
++
++        let mut sub_road_ids: std::collections::BTreeSet<RoadID> = std::collections::BTreeSet::new();
++        for (&iid, _) in &visited {
++            for rid in &map.get_i(iid).roads {
++                let r = map.get_r(*rid);
++                if r.lanes.iter().any(|l| l.is_driving())
++                    && visited.contains_key(&r.src_i)
++                    && visited.contains_key(&r.dst_i)
++                {
++                    sub_road_ids.insert(*rid);
++                }
++            }
++        }
++
++        let mut min_x = f64::INFINITY;
++        let mut min_y = f64::INFINITY;
++        let mut max_x = f64::NEG_INFINITY;
++        let mut max_y = f64::NEG_INFINITY;
++
++        let mut nodes_json = Vec::new();
++        let mut signals_json = Vec::new();
++        for (&iid, &hop) in &visited {
++            let inter = map.get_i(iid);
++            let pt = inter.polygon.center();
++            min_x = min_x.min(pt.x());
++            min_y = min_y.min(pt.y());
++            max_x = max_x.max(pt.x());
++            max_y = max_y.max(pt.y());
++            let boundary = hop >= hops
++                || inter.roads.iter().any(|rid| {
++                    let r = map.get_r(*rid);
++                    r.lanes.iter().any(|l| l.is_driving()) && !sub_road_ids.contains(rid)
++                });
++            nodes_json.push(json!({
++                "id": iid.0,
++                "x": pt.x(),
++                "y": pt.y(),
++                "hop": hop,
++                "signalized": inter.is_traffic_signal(),
++                "boundary": boundary,
++            }));
++            if inter.is_traffic_signal() && !boundary {
++                if let Ok(sig) = self.signal(app, iid) {
++                    signals_json.push(sig);
++                }
++            }
++        }
++
++        let now_secs = seconds(app);
++        let window_secs = now_secs.min(3600.0).max(1.0);
++        let mut roads_json = Vec::new();
++        for rid in &sub_road_ids {
++            let r = map.get_r(*rid);
++            let fwd_lanes: Vec<_> = r
++                .lanes
++                .iter()
++                .filter(|l| l.is_driving() && l.dst_i == r.dst_i)
++                .collect();
++            let back_lanes: Vec<_> = r
++                .lanes
++                .iter()
++                .filter(|l| l.is_driving() && l.dst_i == r.src_i)
++                .collect();
++
++            let count_dir = |lanes: &[&map_model::Lane]| -> (usize, usize) {
++                let mut q = 0usize;
++                let mut active = 0usize;
++                for lane in lanes {
++                    for car in sim.get_draw_cars(Traversable::Lane(lane.id), map) {
++                        if car.status == CarStatus::Parked {
++                            continue;
++                        }
++                        active += 1;
++                        if sim.agent_properties(map, AgentID::Car(car.id)).waiting_here
++                            > Duration::ZERO
++                        {
++                            q += 1;
++                        }
++                    }
++                }
++                (q, active)
++            };
++
++            let (fwd_q, fwd_active) = count_dir(&fwd_lanes);
++            let (back_q, back_active) = count_dir(&back_lanes);
++            let flow_total = sim
++                .get_analytics()
++                .road_thruput
++                .raw
++                .iter()
++                .filter(|(t, kind, id)| {
++                    *id == *rid
++                        && *t > sim.time() - Duration::seconds(window_secs)
++                        && matches!(
++                            kind,
++                            sim::AgentType::Car | sim::AgentType::Bus | sim::AgentType::Train
++                        )
++                })
++                .count();
++            let total_lanes = (fwd_lanes.len() + back_lanes.len()).max(1);
++            let fwd_flow =
++                (flow_total as f64 * (fwd_lanes.len() as f64 / total_lanes as f64) * 3600.0
++                    / window_secs)
++                    .round();
++            let back_flow =
++                (flow_total as f64 * (back_lanes.len() as f64 / total_lanes as f64) * 3600.0
++                    / window_secs)
++                    .round();
++
++            let center_pts: Vec<[f64; 2]> = r
++                .center_pts
++                .points()
++                .iter()
++                .map(|pt| {
++                    min_x = min_x.min(pt.x());
++                    min_y = min_y.min(pt.y());
++                    max_x = max_x.max(pt.x());
++                    max_y = max_y.max(pt.y());
++                    [pt.x(), pt.y()]
++                })
++                .collect();
++            let one_m_dur = (Distance::meters(1.0) / r.speed_limit).inner_seconds();
++            let speed_mps = if one_m_dur > 0.0 && one_m_dur.is_finite() {
++                (1.0 / one_m_dur).clamp(4.0, 36.0)
++            } else {
++                13.89
++            };
++            roads_json.push(json!({
++                "id": rid.0,
++                "name": r.get_name(None),
++                "srcI": r.src_i.0,
++                "dstI": r.dst_i.0,
++                "lengthMeters": r.length().inner_meters(),
++                "speedLimitMps": speed_mps,
++                "fwdLanes": fwd_lanes.len(),
++                "backLanes": back_lanes.len(),
++                "centerPoints": center_pts,
++                "fwdQueue": fwd_q,
++                "backQueue": back_q,
++                "fwdActive": fwd_active,
++                "backActive": back_active,
++                "fwdFlowPerHour": fwd_flow,
++                "backFlowPerHour": back_flow,
++                "isTarget": target_road_id == Some(*rid),
++            }));
++        }
++
++        let origins = serde_json::to_value(sim.intersection_origins(center_i, Some(300), map))
++            .unwrap_or(Value::Null);
++        let target_name = target_road_id.map(|rid| map.get_r(rid).get_name(None));
++
++        Ok(json!({
++            "hops": hops,
++            "centerIntersectionId": center_i.0,
++            "targetRoadId": target_road_id.map(|r| r.0),
++            "targetRoadName": target_name,
++            "simulationTime": now_secs,
++            "map": map.get_name().path(),
++            "scene": sim.get_run_name(),
++            "randomSeed": app.primary.current_flags.sim_flags.rng_seed,
++            "subnetworkRoadIds": sub_road_ids.iter().map(|r| r.0).collect::<Vec<_>>(),
++            "nodes": nodes_json,
++            "roads": roads_json,
++            "signals": signals_json,
++            "origins": origins,
++            "bounds": [min_x, min_y, max_x, max_y],
++        }))
++    }
++
++    fn set_sumo_overlay_frame(&mut self, app: &App, p: &Value) -> Result<Value> {
++        let map = &app.primary.map;
++        let subnetwork_roads: Vec<RoadID> = p["subnetworkRoadIds"]
++            .as_array()
++            .into_iter()
++            .flatten()
++            .filter_map(|v| v.as_u64().map(|id| RoadID(id as usize)))
++            .filter(|rid| map.maybe_get_r(*rid).is_some())
++            .collect();
++        let target_road = p["targetRoadId"]
++            .as_u64()
++            .map(|id| RoadID(id as usize))
++            .filter(|rid| map.maybe_get_r(*rid).is_some());
++
++        let vehicles: Vec<SumoVehicleDraw> = p["vehicles"]
++            .as_array()
++            .into_iter()
++            .flatten()
++            .filter_map(|v| {
++                let x = v["x"].as_f64()?;
++                let y = v["y"].as_f64()?;
++                let angle_deg = v["angleDeg"].as_f64().unwrap_or(0.0);
++                let speed_mps = v["speedMps"].as_f64().unwrap_or(0.0);
++                let role = v["role"].as_str().unwrap_or("normal").to_string();
++                let road_id = v["roadId"].as_u64().map(|id| RoadID(id as usize));
++                let dir = v["dir"].as_str().unwrap_or("").to_string();
++                let lane_idx = v["laneIdx"].as_u64().unwrap_or(0) as usize;
++                let frac = v["frac"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
++                if x.is_finite() && y.is_finite() {
++                    Some(SumoVehicleDraw {
++                        x,
++                        y,
++                        angle_deg,
++                        speed_mps,
++                        role,
++                        road_id,
++                        dir,
++                        lane_idx,
++                        frac,
++                    })
++                } else {
++                    None
++                }
++            })
++            .collect();
++
++        let signals: Vec<SumoSignalDraw> = p["signals"]
++            .as_array()
++            .into_iter()
++            .flatten()
++            .filter_map(|s| {
++                let x1 = s["x1"].as_f64()?;
++                let y1 = s["y1"].as_f64()?;
++                let x2 = s["x2"].as_f64()?;
++                let y2 = s["y2"].as_f64()?;
++                let state = s["state"].as_str().unwrap_or("r").to_string();
++                if [x1, y1, x2, y2].iter().all(|n| n.is_finite()) {
++                    Some(SumoSignalDraw {
++                        x1,
++                        y1,
++                        x2,
++                        y2,
++                        state,
++                    })
++                } else {
++                    None
++                }
++            })
++            .collect();
++
++        let road_queues: Vec<(RoadID, f64)> = p["roadQueues"]
++            .as_array()
++            .into_iter()
++            .flatten()
++            .filter_map(|q| {
++                let rid = RoadID(q["roadId"].as_u64()? as usize);
++                let val = q["queue"].as_f64()?;
++                if map.maybe_get_r(rid).is_some() && val.is_finite() && val > 0.0 {
++                    Some((rid, val))
++                } else {
++                    None
++                }
++            })
++            .collect();
++
++        let label = p["label"].as_str().unwrap_or("").to_string();
++        let anchor = p["centerIntersectionId"]
++            .as_u64()
++            .and_then(|id| map.maybe_get_i(IntersectionID(id as usize)))
++            .map(|i| i.polygon.center());
++
++        let vehicle_count = vehicles.len();
++        self.sumo_overlay = Some(SumoOverlay {
++            subnetwork_roads,
++            target_road,
++            vehicles,
++            signals,
++            road_queues,
++            label,
++            anchor,
++        });
++        Ok(json!({ "renderedVehicles": vehicle_count }))
++    }
++
++    fn draw_sumo_overlay(&self, g: &mut GfxCtx, app: &App) {
++        let Some(overlay) = &self.sumo_overlay else {
++            return;
++        };
++        let map = &app.primary.map;
++        let outline_w = Distance::meters((1.2 / g.canvas.cam_zoom).clamp(0.45, 2.2));
++        for rid in &overlay.subnetwork_roads {
++            if let Some(r) = map.maybe_get_r(*rid) {
++                let poly = r.get_thick_polygon();
++                // Subtle tint so A/B Street lane markings stay crisp while highlighting the 2-hop zone
++                g.draw_polygon(Color::hex("#0f172a").alpha(0.32), poly.clone());
++                let border = if overlay.target_road == Some(*rid) {
++                    Color::hex("#fb923c").alpha(0.92)
++                } else {
++                    Color::hex("#38bdf8").alpha(0.72)
++                };
++                g.draw_polygon(border, poly.to_outline(outline_w));
++            }
++        }
++        for (rid, q) in &overlay.road_queues {
++            if let Some(r) = map.maybe_get_r(*rid) {
++                let alpha = (*q / 22.0).clamp(0.08, 0.30);
++                let color = if *q >= 12.0 {
++                    Color::hex("#ef4444")
++                } else if *q >= 5.0 {
++                    Color::hex("#f97316")
++                } else {
++                    Color::hex("#eab308")
++                };
++                g.draw_polygon(color.alpha(alpha as f32), r.get_thick_polygon());
++            }
++        }
++        for sig in &overlay.signals {
++            if let Ok(line) = Line::new(Pt2D::new(sig.x1, sig.y1), Pt2D::new(sig.x2, sig.y2)) {
++                let color = match sig.state.as_str() {
++                    "g" | "G" => Color::hex("#22c55e"),
++                    "y" | "Y" => Color::hex("#facc15"),
++                    _ => Color::hex("#ef4444"),
++                };
++                g.draw_polygon(color, line.make_polygons(Distance::meters(1.0)));
++            }
++        }
++        let car_width = Distance::meters(1.75);
++        let car_len = Distance::meters(4.5);
++        let wheel_w = Distance::meters(0.25);
++        for v in &overlay.vehicles {
++            // Snap directly onto A/B Street's exact lane centerline whenever on a mapped road
++            let snapped_body: Option<geom::PolyLine> = v.road_id.and_then(|rid| {
++                let r = map.maybe_get_r(rid)?;
++                let dir_lanes: Vec<&map_model::Lane> = if v.dir == "f" {
++                    r.lanes.iter().filter(|l| l.is_driving() && l.dst_i == r.dst_i).collect()
++                } else if v.dir == "b" {
++                    r.lanes.iter().filter(|l| l.is_driving() && l.dst_i == r.src_i).collect()
++                } else {
++                    Vec::new()
++                };
++                if dir_lanes.is_empty() {
++                    return None;
++                }
++                // SUMO lane_idx 0 is rightmost lane in direction of travel
++                let picked = if v.dir == "f" {
++                    let idx = dir_lanes.len().saturating_sub(1).saturating_sub(v.lane_idx);
++                    dir_lanes[idx]
++                } else {
++                    let idx = v.lane_idx.min(dir_lanes.len() - 1);
++                    dir_lanes[idx]
++                };
++                let total = picked.lane_center_pts.length();
++                if total <= Distance::meters(1.2) {
++                    return None;
++                }
++                let effective_len = car_len.min(total - Distance::meters(0.2));
++                let front = (total * v.frac).clamp(effective_len, total);
++                let back = (front - effective_len).max(Distance::ZERO);
++                if front - back < Distance::meters(0.8) {
++                    return None;
++                }
++                Some(picked.lane_center_pts.exact_slice(back, front))
++            });
++
++            let body = match snapped_body {
++                Some(pl) => pl,
++                None => {
++                    let rad = v.angle_deg.to_radians();
++                    let dx = rad.cos();
++                    let dy = rad.sin();
++                    let back = Pt2D::new(v.x - dx * 2.25, v.y - dy * 2.25);
++                    let front = Pt2D::new(v.x + dx * 2.25, v.y + dy * 2.25);
++                    match geom::PolyLine::new(vec![back, front]) {
++                        Ok(pl) => pl,
++                        Err(_) => continue,
++                    }
++                }
++            };
++
++            let color = match v.role.as_str() {
++                "metered" => Color::hex("#facc15"),
++                "rerouted" => Color::hex("#22d3ee"),
++                _ if v.speed_mps < 0.8 => Color::hex("#dc4c3e"),
++                _ if v.speed_mps < 4.5 => Color::hex("#e89b2d"),
++                _ => Color::hex("#2ea885"),
++            };
++
++            // Native A/B Street car wheels along left/right sides
++            for side in [body.shift_right(car_width / 2.0), body.shift_left(car_width / 2.0)]
++                .into_iter()
++                .flatten()
++            {
++                let len = side.length();
++                if len <= Distance::meters(2.1) {
++                    continue;
++                }
++                g.draw_polygon(
++                    Color::hex("#cbd5e1"),
++                    side.exact_slice(Distance::meters(0.5), Distance::meters(1.0))
++                        .make_polygons(wheel_w),
++                );
++                g.draw_polygon(
++                    Color::hex("#cbd5e1"),
++                    side.exact_slice(len - Distance::meters(2.0), len - Distance::meters(1.5))
++                        .make_polygons(wheel_w),
++                );
++            }
++
++            // Native A/B Street tapered car body (rectangular rear + tapered front nose)
++            if body.length() < Distance::meters(1.3) {
++                g.draw_polygon(color, body.make_polygons(car_width));
++            } else {
++                let front_corner = body.length() - Distance::meters(1.0);
++                let rear_poly = body
++                    .exact_slice(Distance::ZERO, front_corner)
++                    .make_polygons(car_width);
++                let (corner_pt, corner_angle) = body.must_dist_along(front_corner);
++                let tip_pt = body.last_pt();
++                let tip_angle = body.last_line().angle();
++                g.draw_polygon(color, rear_poly);
++                if let Ok(ring) = geom::Ring::new(vec![
++                    corner_pt.project_away(car_width / 2.0, corner_angle.rotate_degs(90.0)),
++                    corner_pt.project_away(car_width / 2.0, corner_angle.rotate_degs(-90.0)),
++                    tip_pt.project_away(car_width / 4.0, tip_angle.rotate_degs(-90.0)),
++                    tip_pt.project_away(car_width / 4.0, tip_angle.rotate_degs(90.0)),
++                    corner_pt.project_away(car_width / 2.0, corner_angle.rotate_degs(90.0)),
++                ]) {
++                    g.draw_polygon(color, ring.into_polygon());
++                }
++            }
++        }
++        let _ = (&overlay.label, &overlay.anchor);
 +    }
 +}
 diff --git a/cli/src/main.rs b/cli/src/main.rs
@@ -2843,168 +3395,9 @@ index 1af9a1f..5d399d2 100644
              if let Some(ref mut m) = self.pandemic {
                  m.handle_event(self.time, &ev, &mut self.scheduler);
              }
-diff --git a/sim/src/trips.rs b/sim/src/trips.rs
-index cf582ed..2bbdc22 100644
---- a/sim/src/trips.rs
-+++ b/sim/src/trips.rs
-@@ -1,4 +1,4 @@
--use std::collections::{BTreeMap, VecDeque};
-+use std::collections::{BTreeMap, BTreeSet, VecDeque};
- 
- use serde::{Deserialize, Serialize};
- 
-@@ -1221,6 +1221,16 @@ impl TripManager {
-     pub fn all_trip_info(&self) -> Vec<(TripID, TripInfo)> {
-         self.trips.iter().map(|t| (t.id, t.info.clone())).collect()
-     }
-+    pub fn unstarted_driving_trips(&self, now: Time, end: Time) -> Vec<(TripID, TripInfo)> {
-+        self.trips.iter().filter(|t| !t.started && t.info.mode == TripMode::Drive
-+            && t.info.cancellation_reason.is_none() && t.info.departure >= now && t.info.departure < end)
-+            .map(|t| (t.id, t.info.clone())).collect()
-+    }
-+    pub fn has_unstarted_predecessor(&self, id: TripID, held: &BTreeSet<TripID>) -> bool {
-+        self.people[self.trips[id.0].person.0].trips.iter().take_while(|t| **t!=id)
-+            .any(|t| held.contains(t) && !self.trips[t.0].started && self.trips[t.0].finished_at.is_none() && self.trips[t.0].info.cancellation_reason.is_none())
-+    }
-+    pub fn trip_waiting_to_start(&self,id:TripID)->bool { !self.trips[id.0].started && self.trips[id.0].info.cancellation_reason.is_none() }
-     pub fn finished_trip_details(&self, id: TripID) -> Option<(Duration, Duration, Distance)> {
-         let t = &self.trips[id.0];
-         Some((
-diff --git a/widgetry/src/lib.rs b/widgetry/src/lib.rs
-index 368b636..75d6f39 100644
---- a/widgetry/src/lib.rs
-+++ b/widgetry/src/lib.rs
-@@ -100,6 +100,7 @@ mod screen_geom;
- mod style;
- mod svg;
- mod text;
-+mod zh_cn;
- pub mod tools;
- mod widgets;
- 
-diff --git a/widgetry/src/runner.rs b/widgetry/src/runner.rs
-index 4787f06..ba62cc7 100644
---- a/widgetry/src/runner.rs
-+++ b/widgetry/src/runner.rs
-@@ -404,6 +404,7 @@ pub fn run<
- 
-     let mut running = true;
-     let mut last_update = Instant::now();
-+    let mut last_draw = Instant::now() - UPDATE_FREQUENCY;
-     // The user will not manage to click immediately after the window opens, so this initial value is simpler than an `Option<Instant>`
-     let mut previous_left_click_at = Instant::now();
- 
-@@ -452,6 +453,8 @@ pub fn run<
-                 }
-             }
-             winit::event::Event::RedrawRequested(_) => {
-+                if cfg!(target_arch = "wasm32") && last_draw.elapsed() < UPDATE_FREQUENCY { return; }
-+                last_draw = Instant::now();
-                 state.draw(&prerender, false);
-                 prerender.num_uploads.set(0);
-                 return;
-diff --git a/widgetry/src/text.rs b/widgetry/src/text.rs
-index cf39a2b..127a5f4 100644
---- a/widgetry/src/text.rs
-+++ b/widgetry/src/text.rs
-@@ -162,8 +162,9 @@ impl TextSpan {
- // TODO What's the better way of doing this? Also "Line" is a bit of a misnomer
- #[allow(non_snake_case)]
- pub fn Line<S: Into<String>>(text: S) -> TextSpan {
-+    let text = text.into();
-     TextSpan {
--        text: text.into(),
-+        text: crate::zh_cn::translate(&text),
-         fg_color: None,
-         outline_color: None,
-         size: DEFAULT_FONT_SIZE,
-@@ -427,6 +428,27 @@ impl Text {
-             let mut width_left = limit;
-             let mut current_line = Vec::new();
-             for span in spans {
-+                if span.text.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {
-+                    let mut current_span = span.clone();
-+                    current_span.text.clear();
-+                    for character in span.text.chars() {
-+                        let mut candidate = current_span.clone();
-+                        candidate.text.push(character);
-+                        let mut spans = current_line.clone();
-+                        spans.push(candidate);
-+                        let width = render_line(spans, svg::LOW_QUALITY, assets).get_dims().width;
-+                        if width > limit && (!current_span.text.is_empty() || !current_line.is_empty()) {
-+                            current_line.push(current_span);
-+                            lines.push((bg, current_line.drain(..).collect()));
-+                            current_span = span.clone();
-+                            current_span.text.clear();
-+                        }
-+                        current_span.text.push(character);
-+                    }
-+                    if !current_span.text.is_empty() { current_line.push(current_span); }
-+                    width_left = limit - render_line(current_line.clone(), svg::LOW_QUALITY, assets).get_dims().width;
-+                    continue;
-+                }
-                 let mut current_span = span.clone();
-                 current_span.text = String::new();
-                 for word in span.text.split_whitespace() {
-diff --git a/widgetry/src/widgets/line_plot.rs b/widgetry/src/widgets/line_plot.rs
-index 181bcf6..687d1ad 100644
---- a/widgetry/src/widgets/line_plot.rs
-+++ b/widgetry/src/widgets/line_plot.rs
-@@ -1,4 +1,4 @@
--use geom::{Angle, Circle, Distance, FindClosest, PolyLine, Pt2D, UnitFmt};
-+use geom::{Angle, Circle, Distance, FindClosest, PolyLine, Pt2D, Time, UnitFmt};
- 
- use crate::widgets::plots::{make_legend, thick_lineseries, Axis, PlotOptions, Series};
- use crate::{
-@@ -27,11 +27,15 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
-     pub fn new_widget(
-         ctx: &EventCtx,
-         label: &str,
--        mut series: Vec<Series<X, Y>>,
-+        series: Vec<Series<X, Y>>,
-         opts: PlotOptions<X, Y>,
-         unit_fmt: UnitFmt,
-     ) -> Widget {
--        let legend = make_legend(ctx, &series, &opts);
-+        Self::build(ctx, label, series, opts, unit_fmt, true)
-+    }
-+
-+    fn build(ctx: &EventCtx, label: &str, mut series: Vec<Series<X, Y>>, opts: PlotOptions<X, Y>, unit_fmt: UnitFmt, show_legend: bool) -> Widget {
-+        let legend = if show_legend { make_legend(ctx, &series, &opts) } else { Widget::nothing() };
-         series.retain(|s| !opts.disabled.contains(&s.label));
- 
-         // Assume min_x is X::zero() and min_y is Y::zero()
-@@ -141,9 +145,13 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
-             let percent_x = (i as f64) / ((num_x_labels - 1) as f64);
-             let x = max_x.from_percent(percent_x);
-             // TODO Need ticks now to actually see where this goes
--            let batch = Text::from(x.prettyprint(&unit_fmt))
-+            let label = if show_legend { x.prettyprint(&unit_fmt) } else {
-+                let seconds = x.to_f64() as usize;
-+                format!("{:02}:{:02}", seconds / 3600, seconds % 3600 / 60)
-+            };
-+            let batch = Text::from(label)
-                 .render(ctx)
--                .rotate(Angle::degrees(-15.0))
-+                .rotate(Angle::degrees(if show_legend { -15.0 } else { 0.0 }))
-                 .autocrop();
-             row.push(batch.into_widget(ctx));
-         }
-@@ -228,6 +236,12 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
-     }
- }
- 
-+impl LinePlot<Time, usize> {
-+    pub fn compact_time_series(ctx: &EventCtx, label: &str, series: Vec<Series<Time, usize>>, opts: PlotOptions<Time, usize>, unit_fmt: UnitFmt) -> Widget {
-+        Self::build(ctx, label, series, opts, unit_fmt, false)
-+    }
-+}
-+
- impl<X: Axis<X>, Y: Axis<Y>> WidgetImpl for LinePlot<X, Y> {
-     fn get_dims(&self) -> ScreenDims {
-         self.dims
 diff --git a/sim/src/sim/origins.rs b/sim/src/sim/origins.rs
 new file mode 100644
+index 0000000..4f7ff7b
 --- /dev/null
 +++ b/sim/src/sim/origins.rs
 @@ -0,0 +1,185 @@
@@ -3193,3 +3586,163 @@ new file mode 100644
 +        assert!(record.lost_through.is_some());
 +    }
 +}
+diff --git a/sim/src/trips.rs b/sim/src/trips.rs
+index cf582ed..2bbdc22 100644
+--- a/sim/src/trips.rs
++++ b/sim/src/trips.rs
+@@ -1,4 +1,4 @@
+-use std::collections::{BTreeMap, VecDeque};
++use std::collections::{BTreeMap, BTreeSet, VecDeque};
+ 
+ use serde::{Deserialize, Serialize};
+ 
+@@ -1221,6 +1221,16 @@ impl TripManager {
+     pub fn all_trip_info(&self) -> Vec<(TripID, TripInfo)> {
+         self.trips.iter().map(|t| (t.id, t.info.clone())).collect()
+     }
++    pub fn unstarted_driving_trips(&self, now: Time, end: Time) -> Vec<(TripID, TripInfo)> {
++        self.trips.iter().filter(|t| !t.started && t.info.mode == TripMode::Drive
++            && t.info.cancellation_reason.is_none() && t.info.departure >= now && t.info.departure < end)
++            .map(|t| (t.id, t.info.clone())).collect()
++    }
++    pub fn has_unstarted_predecessor(&self, id: TripID, held: &BTreeSet<TripID>) -> bool {
++        self.people[self.trips[id.0].person.0].trips.iter().take_while(|t| **t!=id)
++            .any(|t| held.contains(t) && !self.trips[t.0].started && self.trips[t.0].finished_at.is_none() && self.trips[t.0].info.cancellation_reason.is_none())
++    }
++    pub fn trip_waiting_to_start(&self,id:TripID)->bool { !self.trips[id.0].started && self.trips[id.0].info.cancellation_reason.is_none() }
+     pub fn finished_trip_details(&self, id: TripID) -> Option<(Duration, Duration, Distance)> {
+         let t = &self.trips[id.0];
+         Some((
+diff --git a/widgetry/src/lib.rs b/widgetry/src/lib.rs
+index 368b636..75d6f39 100644
+--- a/widgetry/src/lib.rs
++++ b/widgetry/src/lib.rs
+@@ -100,6 +100,7 @@ mod screen_geom;
+ mod style;
+ mod svg;
+ mod text;
++mod zh_cn;
+ pub mod tools;
+ mod widgets;
+ 
+diff --git a/widgetry/src/runner.rs b/widgetry/src/runner.rs
+index 4787f06..ba62cc7 100644
+--- a/widgetry/src/runner.rs
++++ b/widgetry/src/runner.rs
+@@ -404,6 +404,7 @@ pub fn run<
+ 
+     let mut running = true;
+     let mut last_update = Instant::now();
++    let mut last_draw = Instant::now() - UPDATE_FREQUENCY;
+     // The user will not manage to click immediately after the window opens, so this initial value is simpler than an `Option<Instant>`
+     let mut previous_left_click_at = Instant::now();
+ 
+@@ -452,6 +453,8 @@ pub fn run<
+                 }
+             }
+             winit::event::Event::RedrawRequested(_) => {
++                if cfg!(target_arch = "wasm32") && last_draw.elapsed() < UPDATE_FREQUENCY { return; }
++                last_draw = Instant::now();
+                 state.draw(&prerender, false);
+                 prerender.num_uploads.set(0);
+                 return;
+diff --git a/widgetry/src/text.rs b/widgetry/src/text.rs
+index cf39a2b..127a5f4 100644
+--- a/widgetry/src/text.rs
++++ b/widgetry/src/text.rs
+@@ -162,8 +162,9 @@ impl TextSpan {
+ // TODO What's the better way of doing this? Also "Line" is a bit of a misnomer
+ #[allow(non_snake_case)]
+ pub fn Line<S: Into<String>>(text: S) -> TextSpan {
++    let text = text.into();
+     TextSpan {
+-        text: text.into(),
++        text: crate::zh_cn::translate(&text),
+         fg_color: None,
+         outline_color: None,
+         size: DEFAULT_FONT_SIZE,
+@@ -427,6 +428,27 @@ impl Text {
+             let mut width_left = limit;
+             let mut current_line = Vec::new();
+             for span in spans {
++                if span.text.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {
++                    let mut current_span = span.clone();
++                    current_span.text.clear();
++                    for character in span.text.chars() {
++                        let mut candidate = current_span.clone();
++                        candidate.text.push(character);
++                        let mut spans = current_line.clone();
++                        spans.push(candidate);
++                        let width = render_line(spans, svg::LOW_QUALITY, assets).get_dims().width;
++                        if width > limit && (!current_span.text.is_empty() || !current_line.is_empty()) {
++                            current_line.push(current_span);
++                            lines.push((bg, current_line.drain(..).collect()));
++                            current_span = span.clone();
++                            current_span.text.clear();
++                        }
++                        current_span.text.push(character);
++                    }
++                    if !current_span.text.is_empty() { current_line.push(current_span); }
++                    width_left = limit - render_line(current_line.clone(), svg::LOW_QUALITY, assets).get_dims().width;
++                    continue;
++                }
+                 let mut current_span = span.clone();
+                 current_span.text = String::new();
+                 for word in span.text.split_whitespace() {
+diff --git a/widgetry/src/widgets/line_plot.rs b/widgetry/src/widgets/line_plot.rs
+index 181bcf6..687d1ad 100644
+--- a/widgetry/src/widgets/line_plot.rs
++++ b/widgetry/src/widgets/line_plot.rs
+@@ -1,4 +1,4 @@
+-use geom::{Angle, Circle, Distance, FindClosest, PolyLine, Pt2D, UnitFmt};
++use geom::{Angle, Circle, Distance, FindClosest, PolyLine, Pt2D, Time, UnitFmt};
+ 
+ use crate::widgets::plots::{make_legend, thick_lineseries, Axis, PlotOptions, Series};
+ use crate::{
+@@ -27,11 +27,15 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
+     pub fn new_widget(
+         ctx: &EventCtx,
+         label: &str,
+-        mut series: Vec<Series<X, Y>>,
++        series: Vec<Series<X, Y>>,
+         opts: PlotOptions<X, Y>,
+         unit_fmt: UnitFmt,
+     ) -> Widget {
+-        let legend = make_legend(ctx, &series, &opts);
++        Self::build(ctx, label, series, opts, unit_fmt, true)
++    }
++
++    fn build(ctx: &EventCtx, label: &str, mut series: Vec<Series<X, Y>>, opts: PlotOptions<X, Y>, unit_fmt: UnitFmt, show_legend: bool) -> Widget {
++        let legend = if show_legend { make_legend(ctx, &series, &opts) } else { Widget::nothing() };
+         series.retain(|s| !opts.disabled.contains(&s.label));
+ 
+         // Assume min_x is X::zero() and min_y is Y::zero()
+@@ -141,9 +145,13 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
+             let percent_x = (i as f64) / ((num_x_labels - 1) as f64);
+             let x = max_x.from_percent(percent_x);
+             // TODO Need ticks now to actually see where this goes
+-            let batch = Text::from(x.prettyprint(&unit_fmt))
++            let label = if show_legend { x.prettyprint(&unit_fmt) } else {
++                let seconds = x.to_f64() as usize;
++                format!("{:02}:{:02}", seconds / 3600, seconds % 3600 / 60)
++            };
++            let batch = Text::from(label)
+                 .render(ctx)
+-                .rotate(Angle::degrees(-15.0))
++                .rotate(Angle::degrees(if show_legend { -15.0 } else { 0.0 }))
+                 .autocrop();
+             row.push(batch.into_widget(ctx));
+         }
+@@ -228,6 +236,12 @@ impl<X: Axis<X>, Y: Axis<Y>> LinePlot<X, Y> {
+     }
+ }
+ 
++impl LinePlot<Time, usize> {
++    pub fn compact_time_series(ctx: &EventCtx, label: &str, series: Vec<Series<Time, usize>>, opts: PlotOptions<Time, usize>, unit_fmt: UnitFmt) -> Widget {
++        Self::build(ctx, label, series, opts, unit_fmt, false)
++    }
++}
++
+ impl<X: Axis<X>, Y: Axis<Y>> WidgetImpl for LinePlot<X, Y> {
+     fn get_dims(&self) -> ScreenDims {
+         self.dims

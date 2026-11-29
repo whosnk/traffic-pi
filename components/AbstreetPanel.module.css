@@ -109,3 +109,63 @@
 .mitigationDock .diagnosis { padding:8px; }
 @media(max-width:640px) { .modalBackdrop { padding:0; align-items:end; } .mitigationDialog { width:100%; max-height:88dvh; border-radius:14px 14px 0 0; padding:16px; } .candidateGrid { grid-template-columns:1fr; } }
 .fullInitialization { position: absolute; z-index: 8; left: 20px; bottom: 65px; padding: 10px 14px; border: 1px solid var(--sim-border); border-radius: 6px; color: var(--sim-text); background: var(--sim-panel); cursor: pointer; }
+.workflowStepper { list-style: none; margin: 0; padding: 8px 12px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; border-bottom: 1px solid var(--sim-border); background: color-mix(in srgb, var(--sim-accent) 4%, var(--sim-surface)); flex-shrink: 0; }
+.workflowStepper li { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; min-width: 0; }
+.stepDot { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; border: 1px solid var(--sim-border); color: var(--sim-muted); background: var(--sim-surface); }
+.stepLabel { font-size: 9px; line-height: 1.25; color: var(--sim-muted); overflow-wrap: anywhere; }
+.workflowStepper li[data-state="done"] .stepDot { background: var(--sim-accent); border-color: var(--sim-accent); color: #fff; }
+.workflowStepper li[data-state="done"] .stepLabel { color: var(--sim-text); }
+.workflowStepper li[data-state="active"] .stepDot { border-color: var(--sim-accent); color: var(--sim-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sim-accent) 22%, transparent); }
+.workflowStepper li[data-state="active"] .stepLabel { color: var(--sim-accent); font-weight: 650; }
+.workflowStepper li[data-state="failed"] .stepDot { background: #c93b44; border-color: #c93b44; color: #fff; }
+.workflowStepper li[data-state="failed"] .stepLabel { color: #c93b44; font-weight: 600; }
+.targetMetaBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--sim-accent) 7%, var(--sim-surface)); border: 1px solid color-mix(in srgb, var(--sim-accent) 25%, var(--sim-border)); }
+.targetMetaBar strong { font-size: 13px; color: var(--sim-text); }
+.targetMetaBar span { font-size: 11px; color: var(--sim-muted); padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--sim-border) 28%, transparent); }
+.targetMetaBar .measureTag { margin-left: auto; color: var(--sim-accent); background: color-mix(in srgb, var(--sim-accent) 16%, transparent); font-weight: 600; }
+.subtleMeta, .subtleNote { font-size: 11px; color: var(--sim-muted); margin: 4px 0 8px; }
+.dualProgress { margin: 10px 0; padding: 10px; border: 1px solid var(--sim-border); border-radius: 8px; background: color-mix(in srgb, var(--sim-surface) 92%, var(--sim-accent)); display: grid; gap: 8px; }
+.dualProgressHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; }
+.dualProgressHead span { color: var(--sim-accent); font-family: var(--font-mono); font-size: 10px; }
+.progressRow { display: grid; gap: 4px; }
+.progressMeta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-variant-numeric: tabular-nums; }
+.progressTrack { height: 7px; border-radius: 999px; background: color-mix(in srgb, var(--sim-border) 45%, transparent); overflow: hidden; }
+.progressBaseline, .progressCandidate { display: block; height: 100%; border-radius: 999px; transition: width 220ms ease; }
+.progressBaseline { background: #8f9ead; }
+.progressCandidate { background: #2aa796; }
+:global(html.dark) .progressCandidate { background: #57ceb7; }
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; }
+.sectionHead h3 { margin: 0; font-size: 13px; }
+.statusPill { display: inline-flex; align-items: center; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--sim-border) 45%, transparent); color: var(--sim-text); white-space: nowrap; }
+.statusPill[data-tone="improved"] { background: #dff5ec; color: #166a54; }
+.statusPill[data-tone="worsened"] { background: #ffece6; color: #b54020; }
+:global(html.dark) .statusPill[data-tone="improved"] { background: #194237; color: #7ce2c8; }
+:global(html.dark) .statusPill[data-tone="worsened"] { background: #4a231c; color: #f6a08b; }
+.kpiSummaryBox { margin: 12px 0; padding: 10px; border: 1px solid color-mix(in srgb, var(--sim-accent) 30%, var(--sim-border)); border-radius: 8px; background: color-mix(in srgb, var(--sim-accent) 5%, var(--sim-surface)); }
+.kpiGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 8px 0; }
+.kpiCard { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border: 1px solid var(--sim-border); border-radius: 7px; background: var(--sim-surface); min-width: 0; }
+.kpiCard > span:first-child { font-size: 10px; color: var(--sim-muted); }
+.kpiCard > strong { font-size: 16px; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--sim-text); }
+.kpiCard > small { font-size: 10px; color: var(--sim-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deltaBadge { display: inline-flex; align-items: center; width: fit-content; margin-top: 2px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--sim-border) 35%, transparent); color: var(--sim-muted); }
+.deltaBadge[data-tone="improved"] { background: #dff5ec; color: #166a54; }
+.deltaBadge[data-tone="worsened"] { background: #ffece6; color: #b54020; }
+:global(html.dark) .deltaBadge[data-tone="improved"] { background: #183d33; color: #7ae0c6; }
+:global(html.dark) .deltaBadge[data-tone="worsened"] { background: #49221b; color: #f7a28c; }
+.candidateCard { border: 1px solid var(--sim-border); border-radius: 8px; padding: 10px; margin: 8px 0; background: var(--sim-surface); }
+.adviceBox { margin: 10px 0; padding: 10px; border: 1px dashed var(--sim-border); border-radius: 8px; }
+.meteringSection { margin: 10px 0; }
+.gaugeGroup { margin: 10px 0; padding: 10px; border: 1px solid var(--sim-border); border-radius: 8px; background: var(--sim-surface); display: grid; gap: 7px; }
+.gaugeHeader { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; }
+.gaugeRow { display: grid; gap: 3px; }
+.gaugeRowLabel { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; }
+.gaugeRowLabel strong[data-tone="warning"] { color: #b96d12; }
+.gaugeRowLabel strong[data-tone="critical"] { color: #c4363e; }
+.gaugeTrack { position: relative; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--sim-border) 42%, transparent); overflow: hidden; }
+.gaugeFill { height: 100%; border-radius: 5px; background: #2aa796; transition: width 220ms ease; }
+.gaugeFill[data-tone="warning"] { background: #e39a2b; }
+.gaugeFill[data-tone="critical"] { background: #d6454d; }
+.gaugeMark { position: absolute; top: 0; bottom: 0; width: 2px; background: #d9821f; }
+.gaugeMarkDanger { background: #d6454d; }
+.gaugeAxis { position: relative; display: flex; justify-content: space-between; font-size: 9px; color: var(--sim-muted); height: 14px; }
+.gaugeAxis span[style] { position: absolute; transform: translateX(-50%); }
