@@ -2140,7 +2140,7 @@ export function AppShell() {
         <button type="button" aria-controls="session-sidebar" aria-expanded={sidebarOpen} onClick={handleSidebarToggle}>会话</button>
         <button type="button" aria-expanded={trafficSkillsOpen} aria-controls="traffic-skills-panel" onClick={() => setTrafficSkillsOpen(current => !current)}>交通技能</button>
         <small>交通任务</small>
-        {([["abstreet", "仿真工作台", "▷"], ["sumo", "仿真实验", "◇"], ["gis", "分析与报告", "▧"]] as const).map(([mode, label, icon]) => <button key={mode} type="button" aria-pressed={trafficWorkspaceOpen && trafficView === mode} onClick={() => handleTrafficMode(mode)}><span aria-hidden="true">{icon}</span>{label}</button>)}
+        {([["abstreet", "仿真工作台", "▷"], ["smart-canvas", "智慧画布", "✦"], ["sumo", "仿真实验", "◇"], ["gis", "分析与报告", "▧"]] as const).map(([mode, label, icon]) => <button key={mode} type="button" aria-pressed={trafficWorkspaceOpen && trafficView === mode} onClick={() => handleTrafficMode(mode)}><span aria-hidden="true">{icon}</span>{label}</button>)}
         {trafficWorkspaceOpen && <div className="traffic-mobile-panels"><button type="button" aria-expanded={trafficChatOpen} onClick={toggleTrafficChat}>对话面板</button><button type="button" aria-expanded={trafficResultsOpen} onClick={toggleTrafficResults}>结果面板</button></div>}
         <button type="button" className="traffic-nav-settings" onClick={() => setSettingsSection(getLastSettingsSection(projectTrustCwd))}>设置</button>
         {trafficSkillsOpen && <div id="traffic-skills-panel"><TrafficSkillsPanel sessionId={selectedSession?.id ?? null} onClose={closeTrafficSkills} /></div>}

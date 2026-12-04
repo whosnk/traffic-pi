@@ -93,6 +93,13 @@ export const mitigationStore = {
     void fetch("/api/simulation-demo",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"cancel_detection",sessionId,toolCallId:task.id})}).catch(()=>{});
   },
   panel(sessionId: string, open: boolean) { const task=this.get(sessionId); if(task){tasks.set(sessionId,{...task,panelOpen:open});this.emit();} },
+  publishExternal(sessionId: string, task: MitigationTask) {
+    if (this.switchBlocked()) return false;
+    tasks.set(sessionId, task);
+    this.emit();
+    if (task.status === "completed") completeGovernanceReport(task);
+    return true;
+  },
   emit() { for(const listener of listeners) listener(); },
   subscribe(listener:()=>void) {listeners.add(listener);return()=>{listeners.delete(listener);};},
 };

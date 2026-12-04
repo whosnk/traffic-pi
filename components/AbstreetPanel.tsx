@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./AbstreetPanel.module.css";
 import { controlCurrentSimulation } from "@/lib/simulation-control";
 import { congestionCategory } from "@/lib/congestion";
@@ -19,7 +19,40 @@ import { abstreetRuntime, useAbstreetRuntime } from "@/lib/abstreet-runtime";
 import { TrafficReportButton } from "./TrafficReportButton";
 import { SimulationObjectPanel, type SelectedSimulationObject } from "./SimulationObjectPanel";
 import { LocalSumoPlaybackBar } from "./LocalSumoPlaybackBar";
-import { buildSumoOverlayPayload, runLocalSumoSolve, type LocalSumoResult, type LocalSumoStrategy, type LocalSumoSubnetwork } from "@/lib/local-sumo";
+import {
+  AbstreetSignalMarkers,
+  type AbstreetCamera,
+  type AbstreetSignalMarkerItem,
+  type AbstreetStopBarItem,
+  type AbstreetSurfaceNode,
+} from "./AbstreetSignalMarkers";
+import { SumoParamsDrawer } from "./SumoParamsDrawer";
+import {
+  DEFAULT_SUMO_PARAMS,
+  type SumoParamsStoreFile,
+  type SumoRunSnapshot,
+  type SumoTuningParams,
+} from "@/lib/sumo-params";
+import {
+  buildInterpolatedSumoOverlayPayload,
+  buildLocalSumoMitigationTask,
+  getAllTlsCountdowns,
+  resolveLocalFramePair,
+  runLocalSumoSolve,
+  type LocalSumoResult,
+  type LocalSumoStrategy,
+  type LocalSumoSubnetwork,
+} from "@/lib/local-sumo";
+import {
+  CityBoundarySampler,
+  buildCityObservationSample,
+  selectMitigationContextQueries,
+  type BridgeApproachObservation,
+} from "@/lib/subnetwork-trace";
+import type {
+  SumoJunctionSignalOverride,
+  SumoSignalStoreFile,
+} from "@/lib/sumo-signals";
 import { trafficResultStore } from "@/lib/traffic-results";
 
 type SimulationState = { busy?: boolean; taskLocked?:boolean; map?: string; randomSeed?: number; paused: boolean; speedMultiplier: number; simulationTime: number; scene?: string; simulationClock?: string; capabilities?: string[] };
@@ -60,13 +93,131 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
   const [viewResult, setViewResult] = useState<CongestionResult | null>(null);
   const [selectedObject,setSelectedObject]=useState<SelectedSimulationObject|null>(null);
   const [localSumo, setLocalSumo] = useState<LocalSumoResult | null>(null);
+  const localSumoRef = useRef<LocalSumoResult | null>(null);
+  localSumoRef.current = localSumo;
   const [localSumoBusy, setLocalSumoBusy] = useState(false);
   const [sumoRound, setSumoRound] = useState<"baseline" | "candidate">("candidate");
-  const [sumoFrame, setSumoFrame] = useState(0);
+  const [sumoClockSec, setSumoClockSec] = useState(0);
   const [sumoPlaying, setSumoPlaying] = useState(false);
+  const [sumoLoop, setSumoLoop] = useState(false);
   const [sumoSpeed, setSumoSpeed] = useState(2);
-  const lastSumoTarget = useRef<{ roadId?: number; intersectionId?: number } | null>(null);
+  const sumoClockRef = useRef(0);
+  const sumoLoopRef = useRef(false);
+  sumoLoopRef.current = sumoLoop;
+  const sumoSendInFlight = useRef(false);
+  const lastSumoTarget = useRef<{ roadId?: number; intersectionId?: number; hops?: 1 | 2 | 3 } | null>(null);
   const sumoAbort = useRef<AbortController | null>(null);
+  const [signalStore, setSignalStore] = useState<SumoSignalStoreFile>({
+    schemaVersion: 1,
+    scenarioId: "abstreet-chongqing",
+    updatedAt: "",
+    autoGuessEnabled: true,
+    junctions: {},
+  });
+  const signalStoreRef = useRef(signalStore);
+  signalStoreRef.current = signalStore;
+  const [mapCamera, setMapCamera] = useState<AbstreetCamera | null>(null);
+  const [showSignalMarkers, setShowSignalMarkers] = useState(true);
+  const showSignalMarkersRef = useRef(true);
+  showSignalMarkersRef.current = showSignalMarkers;
+  const [surfaceNodes, setSurfaceNodes] = useState<Record<number, AbstreetSurfaceNode>>({});
+  const ingestSubnetworkNodes = useCallback((sub: LocalSumoSubnetwork | null | undefined) => {
+    if (!sub?.nodes?.length) return;
+    const roadCountByNode = new Map<number, Set<number>>();
+    const incomingLanesByNode = new Map<number, number>();
+    for (const road of sub.roads ?? []) {
+      const addTouch = (nid: number) => {
+        let s = roadCountByNode.get(nid);
+        if (!s) {
+          s = new Set();
+          roadCountByNode.set(nid, s);
+        }
+        s.add(road.id);
+      };
+      addTouch(road.srcI);
+      addTouch(road.dstI);
+      if ((road.fwdLanes ?? 0) > 0) {
+        incomingLanesByNode.set(road.dstI, (incomingLanesByNode.get(road.dstI) ?? 0) + road.fwdLanes);
+      }
+      if ((road.backLanes ?? 0) > 0) {
+        incomingLanesByNode.set(road.srcI, (incomingLanesByNode.get(road.srcI) ?? 0) + road.backLanes);
+      }
+    }
+    setSurfaceNodes((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const node of sub.nodes) {
+        if (node.boundary) continue;
+        const rc = roadCountByNode.get(node.id)?.size ?? 0;
+        const il = incomingLanesByNode.get(node.id) ?? 0;
+        const existing = next[node.id];
+        const mergedRc = Math.max(existing?.roadCount ?? 0, rc);
+        const mergedIl = Math.max(existing?.incomingLanes ?? 0, il);
+        if (
+          !existing ||
+          existing.x !== node.x ||
+          existing.y !== node.y ||
+          existing.osmSignalized !== Boolean(node.signalized) ||
+          existing.roadCount !== mergedRc ||
+          existing.incomingLanes !== mergedIl
+        ) {
+          next[node.id] = {
+            id: node.id,
+            x: node.x,
+            y: node.y,
+            osmSignalized: Boolean(node.signalized),
+            roadCount: mergedRc,
+            incomingLanes: mergedIl,
+          };
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+  const [paramsDrawerOpen, setParamsDrawerOpen] = useState(false);
+  const [paramsStore, setParamsStore] = useState<SumoParamsStoreFile>({
+    schemaVersion: 1,
+    scenarioId: "abstreet-chongqing",
+    revision: 0,
+    updatedAt: "",
+    updatedBy: "ui",
+    activePresetId: "default",
+    rerunRequestedAt: null,
+    params: structuredClone(DEFAULT_SUMO_PARAMS),
+    customPresets: [],
+  });
+  const paramsStoreRef = useRef(paramsStore);
+  paramsStoreRef.current = paramsStore;
+  const lastMcpRerunRef = useRef<number | null>(null);
+  const [mcpParamNotice, setMcpParamNotice] = useState("");
+  const [lastSubnetworkRoads, setLastSubnetworkRoads] = useState<{ id: number; name: string }[]>([]);
+  const [previousRunSnap, setPreviousRunSnap] = useState<SumoRunSnapshot | null>(null);
+  const [currentRunSnap, setCurrentRunSnap] = useState<SumoRunSnapshot | null>(null);
+  const currentRunSnapRef = useRef<SumoRunSnapshot | null>(null);
+  currentRunSnapRef.current = currentRunSnap;
+  const boundarySamplerRef = useRef<CityBoundarySampler | null>(null);
+  if (!boundarySamplerRef.current) {
+    boundarySamplerRef.current = new CityBoundarySampler({ maxSamples: 60, minSampleGapSec: 5 });
+  }
+  const passiveSamplingInFlight = useRef(false);
+  useEffect(() => {
+    void fetch("/api/local-sumo/signals?scenario=abstreet-chongqing")
+      .then((res) => res.json())
+      .then((data: { ok?: boolean; store?: SumoSignalStoreFile }) => {
+        if (data.ok && data.store) setSignalStore(data.store);
+      })
+      .catch(() => {});
+    void fetch("/api/local-sumo/params?scenario=abstreet-chongqing")
+      .then((res) => res.json())
+      .then((data: { ok?: boolean; store?: SumoParamsStoreFile }) => {
+        if (data.ok && data.store) {
+          lastMcpRerunRef.current = data.store.rerunRequestedAt;
+          setParamsStore(data.store);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [pageVisible,setPageVisible]=useState(true);
   const visible=useRef(open);
   visible.current=open&&pageVisible;
@@ -122,17 +273,66 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
       setSelectedObject(value as SelectedSimulationObject);
       onViewResults();
       window.dispatchEvent(new Event("traffic-open-object"));
+      if (city) {
+        void rawRequest.current("export_local_subnetwork", {
+          ...(kind === "road" ? { roadId: id } : { intersectionId: id }),
+          hops: 3,
+        }).then((sub) => ingestSubnetworkNodes(sub as LocalSumoSubnetwork)).catch(() => {});
+      }
     }).catch(error=>setError(String(error)));
-  },[onViewResults,runtime.runId]);
+  },[onViewResults,runtime.runId,city,ingestSubnetworkNodes]);
   const showObjectRef=useRef(showObject);showObjectRef.current=showObject;
   const closeLocalSumo = useCallback(() => {
     sumoAbort.current?.abort();
     setSumoPlaying(false);
     setLocalSumo(null);
-    setSumoFrame(0);
+    sumoClockRef.current = 0;
+    setSumoClockSec(0);
     void rawRequest.current("clear_sumo_overlay").catch(() => {});
   }, []);
-  const runLocalSumo = useCallback(async (target: { roadId?: number; intersectionId?: number; strategy?: LocalSumoStrategy }) => {
+  const pushSumoOverlayAt = useCallback((res: LocalSumoResult, round: "baseline" | "candidate", clockSec: number, force = false) => {
+    if (!force && sumoSendInFlight.current) return;
+    const payload = buildInterpolatedSumoOverlayPayload(res, round, clockSec);
+    if (!payload) return;
+    if (showSignalMarkersRef.current) {
+      payload.signals = [];
+    }
+    sumoSendInFlight.current = true;
+    void rawRequest.current("set_sumo_overlay_frame", payload)
+      .catch(() => {})
+      .finally(() => {
+        sumoSendInFlight.current = false;
+      });
+  }, []);
+  const collectBoundarySnapshot = useCallback(
+    async (subnetwork: LocalSumoSubnetwork, runId: string, signal?: AbortSignal) => {
+      const queries = selectMitigationContextQueries(subnetwork, 6);
+      const approachObservations: BridgeApproachObservation[] = [];
+      for (const query of queries) {
+        if (signal?.aborted) break;
+        try {
+          const ctx = (await rawRequest.current(
+            "mitigation_context",
+            { roadId: query.roadId, intersectionId: query.intersectionId },
+            signal,
+          )) as { approaches?: BridgeApproachObservation[] } | null;
+          if (ctx?.approaches?.length) {
+            approachObservations.push(...ctx.approaches);
+          }
+        } catch {
+          // Non-fatal: some boundary junctions may not support mitigation_context
+        }
+      }
+      return buildCityObservationSample({
+        runId,
+        subnetwork,
+        approachObservations,
+      });
+    },
+    [],
+  );
+
+  const runLocalSumo = useCallback(async (target: { roadId?: number; intersectionId?: number; strategy?: LocalSumoStrategy; hops?: 1 | 2 | 3; overrideParams?: SumoTuningParams }) => {
     if (!bridgeReady || !city) { setError("请等待重庆城市场景控制就绪后再运行 SUMO 局部仿真。"); return; }
     if (mitigationStore.switchBlocked()) { setError("当前存在未完成的治理任务，请先完成或取消。"); return; }
     sumoAbort.current?.abort();
@@ -141,46 +341,113 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
     setLocalSumoBusy(true);
     setError("");
     setSumoPlaying(false);
-    lastSumoTarget.current = { roadId: target.roadId, intersectionId: target.intersectionId };
+    const activeParams = target.overrideParams ?? paramsStoreRef.current.params;
+    const hops = target.hops ?? activeParams.scope.hops ?? lastSumoTarget.current?.hops ?? 2;
+    lastSumoTarget.current = { roadId: target.roadId, intersectionId: target.intersectionId, hops };
     try {
       await rawRequest.current("pause", {}, controller.signal);
       const subnetwork = await rawRequest.current("export_local_subnetwork", {
         ...(target.roadId !== undefined ? { roadId: target.roadId } : {}),
         ...(target.intersectionId !== undefined ? { intersectionId: target.intersectionId } : {}),
-        hops: 2,
+        hops,
       }, controller.signal) as LocalSumoSubnetwork;
+      ingestSubnetworkNodes(subnetwork);
+      setLastSubnetworkRoads((subnetwork.roads ?? []).map((r) => ({ id: r.id, name: r.name })));
+      const runId = abstreetRuntime.get().runId;
+      const latestSample = await collectBoundarySnapshot(subnetwork, runId, controller.signal);
+      let origins: unknown;
+      try {
+        origins = await rawRequest.current(
+          "get_intersection_origins",
+          { intersectionId: subnetwork.centerIntersectionId, windowSeconds: 300 },
+          controller.signal,
+        );
+      } catch {
+        origins = undefined;
+      }
+      const trace = boundarySamplerRef.current!.freezeTrace({
+        subnetwork,
+        scenarioId: "abstreet-chongqing",
+        runId,
+        latestSample,
+        origins,
+      });
       if (subnetwork.subnetworkRoadIds?.length) {
         void rawRequest.current("fit_roads", {
           roadIds: subnetwork.subnetworkRoadIds,
           smooth: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
         }).catch(() => {});
       }
+      const effectiveParams: SumoTuningParams = {
+        ...activeParams,
+        scope: { ...activeParams.scope, hops },
+        mitigation: {
+          ...activeParams.mitigation,
+          strategy: target.strategy ?? activeParams.mitigation.strategy,
+        },
+      };
       const solved = await runLocalSumoSolve({
         subnetwork,
-        strategy: target.strategy ?? "auto",
-        durationSeconds: 300,
-        seed: subnetwork.randomSeed ?? 42,
+        strategy: effectiveParams.mitigation.strategy,
+        durationSeconds: effectiveParams.scope.durationSeconds,
+        seed: effectiveParams.scope.seed,
+        scenarioId: "abstreet-chongqing",
+        autoGuessSignals: signalStoreRef.current.autoGuessEnabled,
+        signalOverrides: signalStoreRef.current.junctions,
+        params: effectiveParams,
+        trace,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      const candTarget =
+        solved.comparison.candidate.find((r) => r.roadId === solved.targetRoadId) ??
+        solved.comparison.candidate[0];
+      if (candTarget) {
+        if (currentRunSnapRef.current) {
+          setPreviousRunSnap(currentRunSnapRef.current);
+        }
+        setCurrentRunSnap({
+          runAt: Date.now(),
+          targetRoadName: solved.targetRoadName || `道路 ${solved.targetRoadId ?? ""}`,
+          strategyTitle: solved.strategyTitle,
+          elapsedMs: solved.elapsedMs,
+          params: structuredClone(solved.appliedParams ?? effectiveParams),
+          meanQueue: candTarget.meanQueue,
+          waitingVehicleSeconds: candTarget.waitingVehicleSeconds,
+          passedVehicles: candTarget.passedVehicles,
+          plannedTrips: solved.subnetworkStats.plannedTrips,
+        });
+      }
       setLocalSumo(solved);
       setSumoRound("candidate");
-      setSumoFrame(0);
+      sumoClockRef.current = 0;
+      setSumoClockSec(0);
       setSumoPlaying(true);
+      pushSumoOverlayAt(solved, "candidate", 0, true);
       if (currentSession.current) {
+        const rt = abstreetRuntime.get();
+        const task = buildLocalSumoMitigationTask({
+          sessionId: currentSession.current,
+          scenarioId: rt.scenarioId,
+          runId: rt.runId,
+          result: solved,
+          subnetwork,
+          panelOpen: false,
+        });
+        mitigationStore.publishExternal(currentSession.current, task);
         trafficResultStore.add(currentSession.current, {
-          id: `local-sumo-${Date.now()}`,
-          scenarioId: abstreetRuntime.get().scenarioId,
-          runId: abstreetRuntime.get().runId,
+          id: task.id,
+          scenarioId: rt.scenarioId,
+          runId: rt.runId,
           type: "evaluate_mitigation_plan",
-          title: `SUMO 2跳精仿 · ${solved.targetRoadName || `道路 ${solved.targetRoadId ?? ""}`}`,
+          title: `SUMO ${solved.hops}跳精仿 · ${solved.targetRoadName || `道路 ${solved.targetRoadId ?? ""}`}`,
           receivedAt: Date.now(),
-          toolName: "local_sumo_2hop",
+          toolName: `local_sumo_${solved.hops}hop`,
           simulationTime: subnetwork.simulationTime,
           unread: true,
           data: {
             type: "traffic-pi-mitigation",
-            taskId: `local-sumo-${Date.now()}`,
+            taskId: task.id,
             status: "completed",
             kind: solved.strategy,
             roadId: solved.targetRoadId,
@@ -196,26 +463,363 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
     } finally {
       if (sumoAbort.current === controller) setLocalSumoBusy(false);
     }
-  }, [bridgeReady, city]);
+  }, [bridgeReady, city, pushSumoOverlayAt, ingestSubnetworkNodes, collectBoundarySnapshot]);
   useEffect(() => {
     if (!localSumo) return;
-    const payload = buildSumoOverlayPayload(localSumo, sumoRound, sumoFrame);
-    if (!payload) return;
-    void rawRequest.current("set_sumo_overlay_frame", payload).catch(() => {});
-  }, [localSumo, sumoRound, sumoFrame]);
+    pushSumoOverlayAt(localSumo, sumoRound, sumoClockRef.current, true);
+  }, [localSumo, sumoRound, pushSumoOverlayAt]);
   useEffect(() => {
     if (!localSumo || !sumoPlaying) return;
-    const total = (sumoRound === "baseline" ? localSumo.playback.baselineFrames : localSumo.playback.candidateFrames).length;
-    if (total <= 1) return;
-    const stepMs = Math.max(45, Math.round((localSumo.playback.frameStepSeconds * 1000) / Math.max(1, sumoSpeed)));
+    const duration = localSumo.playback.durationSeconds || 300;
+    let rafId = 0;
+    let lastTs = performance.now();
+    let lastSend = 0;
+    const tick = (now: number) => {
+      const dtSec = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+      sumoClockRef.current += dtSec * sumoSpeed;
+      if (sumoClockRef.current >= duration) {
+        if (sumoLoopRef.current) {
+          sumoClockRef.current = 0;
+        } else {
+          sumoClockRef.current = duration;
+          setSumoClockSec(duration);
+          setSumoPlaying(false);
+          pushSumoOverlayAt(localSumo, sumoRound, duration, true);
+          return;
+        }
+      }
+      // Smooth ~24 FPS interpolated updates frame-locked with signal stop-bars & countdowns
+      if (now - lastSend >= 42) {
+        lastSend = now;
+        pushSumoOverlayAt(localSumo, sumoRound, sumoClockRef.current);
+        setSumoClockSec(sumoClockRef.current);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [localSumo, sumoPlaying, sumoRound, sumoSpeed, pushSumoOverlayAt]);
+  const handleToggleAutoGuess = useCallback(async (enabled: boolean) => {
+    const res = await fetch("/api/local-sumo/signals", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenarioId: "abstreet-chongqing", autoGuessEnabled: enabled }),
+    });
+    const data = (await res.json()) as { ok?: boolean; store?: SumoSignalStoreFile; error?: string };
+    if (!res.ok || !data.ok || !data.store) {
+      throw new Error(data.error || "保存自动补灯设置失败");
+    }
+    signalStoreRef.current = data.store;
+    setSignalStore(data.store);
+    if (localSumo) {
+      const target = lastSumoTarget.current ?? {
+        roadId: localSumo.targetRoadId ?? undefined,
+        intersectionId: localSumo.centerIntersectionId,
+        hops: localSumo.hops as 1 | 2 | 3,
+      };
+      void runLocalSumo({ ...target, strategy: "auto" });
+    }
+  }, [localSumo, runLocalSumo]);
+
+  const handleSaveSignal = useCallback(async (override: SumoJunctionSignalOverride) => {
+    const res = await fetch("/api/local-sumo/signals", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenarioId: "abstreet-chongqing", junction: override }),
+    });
+    const data = (await res.json()) as { ok?: boolean; store?: SumoSignalStoreFile; error?: string };
+    if (!res.ok || !data.ok || !data.store) {
+      throw new Error(data.error || "保存路口信号灯配置失败");
+    }
+    signalStoreRef.current = data.store;
+    setSignalStore(data.store);
+    await runLocalSumo({
+      intersectionId: override.intersectionId,
+      hops: lastSumoTarget.current?.hops ?? 2,
+      strategy: "auto",
+    });
+  }, [runLocalSumo]);
+
+  const handleResetSignal = useCallback(async (intersectionId: number) => {
+    const res = await fetch(
+      `/api/local-sumo/signals?scenario=abstreet-chongqing&intersectionId=${intersectionId}`,
+      { method: "DELETE" },
+    );
+    const data = (await res.json()) as { ok?: boolean; store?: SumoSignalStoreFile; error?: string };
+    if (!res.ok || !data.ok || !data.store) {
+      throw new Error(data.error || "重置信号灯配置失败");
+    }
+    signalStoreRef.current = data.store;
+    setSignalStore(data.store);
+    await runLocalSumo({
+      intersectionId,
+      hops: lastSumoTarget.current?.hops ?? 2,
+      strategy: "auto",
+    });
+  }, [runLocalSumo]);
+
+  const handleApplyParamsAndRerun = useCallback(async (next: SumoTuningParams, presetId: string) => {
+    const res = await fetch("/api/local-sumo/params", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scenarioId: "abstreet-chongqing",
+        presetId: presetId === "custom" ? undefined : presetId,
+        params: next,
+        triggerRerun: false,
+        updatedBy: "ui",
+      }),
+    });
+    const data = (await res.json()) as { ok?: boolean; store?: SumoParamsStoreFile; error?: string };
+    if (!res.ok || !data.ok || !data.store) {
+      throw new Error(data.error || "保存 SUMO 参数失败");
+    }
+    paramsStoreRef.current = data.store;
+    setParamsStore(data.store);
+    setMcpParamNotice("");
+
+    const activeTarget =
+      lastSumoTarget.current ??
+      (selectedObject
+        ? selectedObject.kind === "road"
+          ? { roadId: selectedObject.id }
+          : { intersectionId: selectedObject.id }
+        : null);
+    if (activeTarget && bridgeReady && city) {
+      await runLocalSumo({
+        ...activeTarget,
+        hops: data.store.params.scope.hops,
+        strategy: data.store.params.mitigation.strategy,
+        overrideParams: data.store.params,
+      });
+    }
+  }, [bridgeReady, city, runLocalSumo, selectedObject]);
+
+  const handleSaveCustomPreset = useCallback(async (name: string, next: SumoTuningParams) => {
+    const res = await fetch("/api/local-sumo/params", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_preset",
+        scenarioId: "abstreet-chongqing",
+        name,
+        params: next,
+      }),
+    });
+    const data = (await res.json()) as { ok?: boolean; store?: SumoParamsStoreFile; error?: string };
+    if (!res.ok || !data.ok || !data.store) {
+      throw new Error(data.error || "保存自定义预设失败");
+    }
+    paramsStoreRef.current = data.store;
+    setParamsStore(data.store);
+  }, []);
+
+  const handleDeleteCustomPreset = useCallback(async (presetId: string) => {
+    const res = await fetch("/api/local-sumo/params", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "delete_preset",
+        scenarioId: "abstreet-chongqing",
+        presetId,
+      }),
+    });
+    const data = (await res.json()) as { ok?: boolean; store?: SumoParamsStoreFile; error?: string };
+    if (res.ok && data.ok && data.store) {
+      paramsStoreRef.current = data.store;
+      setParamsStore(data.store);
+    }
+  }, []);
+
+  // Poll for external MCP parameter updates from the left AI Agent while tab is visible
+  useEffect(() => {
+    if (!open || !city || !bridgeReady) return;
     const timer = setInterval(() => {
-      setSumoFrame((prev) => (prev + 1 >= total ? 0 : prev + 1));
-    }, stepMs);
+      if (document.hidden) return;
+      void fetch("/api/local-sumo/params?scenario=abstreet-chongqing")
+        .then((res) => res.json())
+        .then((data: { ok?: boolean; store?: SumoParamsStoreFile }) => {
+          if (!data.ok || !data.store) return;
+          const incoming = data.store;
+          if (incoming.revision > paramsStoreRef.current.revision) {
+            paramsStoreRef.current = incoming;
+            setParamsStore(incoming);
+            if (incoming.updatedBy === "mcp") {
+              setMcpParamNotice("AI Agent 已通过 MCP 更新 SUMO 参数");
+              if (
+                incoming.rerunRequestedAt &&
+                incoming.rerunRequestedAt !== lastMcpRerunRef.current
+              ) {
+                lastMcpRerunRef.current = incoming.rerunRequestedAt;
+                const activeTarget = lastSumoTarget.current;
+                if (activeTarget) {
+                  void runLocalSumo({
+                    ...activeTarget,
+                    hops: incoming.params.scope.hops,
+                    strategy: incoming.params.mitigation.strategy,
+                    overrideParams: incoming.params,
+                  });
+                }
+              }
+            }
+          }
+        })
+        .catch(() => {});
+    }, 2500);
     return () => clearInterval(timer);
-  }, [localSumo, sumoPlaying, sumoRound, sumoSpeed]);
+  }, [open, city, bridgeReady, runLocalSumo]);
+
   useEffect(() => {
     closeLocalSumo();
+    setSurfaceNodes({});
+    setMapCamera(null);
+    boundarySamplerRef.current?.reset(runtime.runId);
   }, [runtime.runId, closeLocalSumo]);
+
+  // Passive read-only boundary trace sampler while A/B Street advances naturally (never advances city)
+  useEffect(() => {
+    if (!open || !bridgeReady || !city || !simulation || simulation.paused || mitigationBusy || localSumoBusy) {
+      return;
+    }
+    const target =
+      lastSumoTarget.current ??
+      (selectedObject
+        ? selectedObject.kind === "road"
+          ? { roadId: selectedObject.id }
+          : { intersectionId: selectedObject.id }
+        : selectedRoad !== null
+          ? { roadId: selectedRoad }
+          : null);
+    if (!target) return;
+    const sampler = boundarySamplerRef.current;
+    if (!sampler || passiveSamplingInFlight.current) return;
+    const lastSimTime = sampler.getLastSimulationTime();
+    const shouldSample =
+      lastSimTime === null ||
+      simulation.simulationTime < lastSimTime - 0.5 ||
+      simulation.simulationTime - lastSimTime >= 10;
+    if (!shouldSample) return;
+
+    const controller = new AbortController();
+    passiveSamplingInFlight.current = true;
+    const runId = runtime.runId;
+    void (async () => {
+      try {
+        const sub = (await rawRequest.current(
+          "export_local_subnetwork",
+          {
+            ...(target.roadId !== undefined ? { roadId: target.roadId } : {}),
+            ...(target.intersectionId !== undefined ? { intersectionId: target.intersectionId } : {}),
+            hops: 3,
+          },
+          controller.signal,
+        )) as LocalSumoSubnetwork;
+        if (controller.signal.aborted) return;
+        const sample = await collectBoundarySnapshot(sub, runId, controller.signal);
+        if (!controller.signal.aborted) {
+          sampler.recordSample(sample);
+        }
+      } catch {
+        // Ignore transient bridge errors during passive sampling
+      } finally {
+        passiveSamplingInFlight.current = false;
+      }
+    })();
+    return () => {
+      controller.abort();
+      passiveSamplingInFlight.current = false;
+    };
+  }, [
+    open,
+    bridgeReady,
+    city,
+    simulation,
+    mitigationBusy,
+    localSumoBusy,
+    selectedObject,
+    selectedRoad,
+    runtime.runId,
+    collectBoundarySnapshot,
+  ]);
+
+  const surfaceSignalMarkers = useMemo<AbstreetSignalMarkerItem[]>(() => {
+    if (!city || !showSignalMarkers) return [];
+    const countdownById = new Map<number, { phaseIdx: number; remainingSec: number; cycleSec: number }>();
+    if (localSumo) {
+      for (const item of getAllTlsCountdowns(localSumo, sumoRound, sumoClockSec)) {
+        countdownById.set(item.intersectionId, item);
+      }
+    }
+    const solvedSourceById = new Map<number, { enabled: boolean; source: "osm" | "auto_guessed" | "user_override" | "none" }>();
+    for (const cfg of localSumo?.signalConfigs ?? []) {
+      solvedSourceById.set(cfg.intersectionId, { enabled: cfg.enabled, source: cfg.source });
+    }
+
+    const out: AbstreetSignalMarkerItem[] = [];
+    for (const node of Object.values(surfaceNodes)) {
+      const override = signalStore.junctions[String(node.id)];
+      const solved = solvedSourceById.get(node.id);
+      let enabled = false;
+      let source: "osm" | "auto_guessed" | "user_override" | "none" = "none";
+
+      if (override) {
+        enabled = override.enabled;
+        source = "user_override";
+      } else if (solved) {
+        enabled = solved.enabled;
+        source = solved.source;
+      } else if (node.osmSignalized) {
+        enabled = true;
+        source = "osm";
+      } else if (signalStore.autoGuessEnabled && (node.roadCount >= 3 || node.incomingLanes >= 3)) {
+        enabled = true;
+        source = "auto_guessed";
+      }
+
+      if (!enabled) continue;
+      const live = countdownById.get(node.id);
+      const liveLight: "G" | "y" | "r" | undefined = live
+        ? live.remainingSec <= 3.5
+          ? "y"
+          : live.phaseIdx % 2 === 0
+            ? "G"
+            : "r"
+        : undefined;
+      out.push({
+        id: node.id,
+        x: node.x,
+        y: node.y,
+        source,
+        ...(live
+          ? {
+              livePhaseIdx: live.phaseIdx,
+              liveRemainingSec: live.remainingSec,
+              liveCycleSec: live.cycleSec,
+              liveLight,
+            }
+          : {}),
+      });
+    }
+    return out;
+  }, [city, showSignalMarkers, surfaceNodes, signalStore, localSumo, sumoRound, sumoClockSec]);
+
+  const liveStopBars = useMemo<AbstreetStopBarItem[]>(() => {
+    if (!city || !showSignalMarkers || !localSumo?.signalBars?.length) return [];
+    const frames =
+      sumoRound === "baseline"
+        ? localSumo.playback.baselineFrames
+        : localSumo.playback.candidateFrames;
+    const { frameA } = resolveLocalFramePair(frames, sumoClockSec);
+    const sigStr = frameA?.s ?? "";
+    return localSumo.signalBars.map((bar, idx) => ({
+      x1: bar[0],
+      y1: bar[1],
+      x2: bar[2],
+      y2: bar[3],
+      state: sigStr[idx] ?? "r",
+    }));
+  }, [city, showSignalMarkers, localSumo, sumoRound, sumoClockSec]);
   useEffect(()=>{const close=()=>{objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));};window.addEventListener("traffic-dismiss-object",close);return()=>window.removeEventListener("traffic-dismiss-object",close);},[]);
   useEffect(()=>{anchorDirty.current=true;},[selectedRoad,size.width,size.height]);
   useEffect(()=>{const change=()=>setPageVisible(!document.hidden);change();document.addEventListener("visibilitychange",change);return()=>document.removeEventListener("visibilitychange",change);},[]);
@@ -236,7 +840,7 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
         if(!state.paused){await rawRequest.current("pause");if(!stopped)setSimulation({...state,paused:true});}
       }else if(backgroundPause.current?.runId===runId){
         const previous=backgroundPause.current;backgroundPause.current=null;
-        if(previous.resume){const state=await rawRequest.current("resume") as SimulationState;if(!stopped)setSimulation(state);}
+        if(previous.resume && !localSumoRef.current){const state=await rawRequest.current("resume") as SimulationState;if(!stopped)setSimulation(state);}
       }
     }).catch(error=>{if(!stopped)setError(`后台暂停／恢复失败：${String(error)}`);});
     return()=>{stopped=true;};
@@ -464,7 +1068,7 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
     async function sync() {
       try {
         const doc = viewport.current?.querySelector("iframe")?.contentDocument;
-        const win = doc?.defaultView as (Window & { trafficPi?: { ready: boolean; error?:string } }) | null;
+        const win = doc?.defaultView as (Window & { trafficPi?: { ready: boolean; error?: string; lastView?: AbstreetCamera } }) | null;
         if(win?.trafficPi?.error)throw new Error(win.trafficPi.error);
         if (doc && win?.trafficPi?.ready) {
           if (attached !== doc) {
@@ -500,7 +1104,16 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
             const pointerUp = () => { down = null; };
             const key = (event: KeyboardEvent) => { if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "-"].includes(event.key)) stop(); };
             doc.addEventListener("pointerdown", pointerDown, true); doc.addEventListener("pointermove", pointerMove, true); doc.addEventListener("pointerup", pointerUp, true); doc.addEventListener("wheel", stop, { passive: true, capture: true }); doc.addEventListener("keydown", key, true);
-            const changed=()=>{anchorDirty.current=true;};
+            const changed = (event: Event) => {
+              anchorDirty.current = true;
+              const detail = (event as CustomEvent<AbstreetCamera>).detail;
+              if (detail && Number.isFinite(detail.zoom)) {
+                setMapCamera(detail);
+              }
+            };
+            if (win.trafficPi?.lastView && Number.isFinite(win.trafficPi.lastView.zoom)) {
+              setMapCamera(win.trafficPi.lastView);
+            }
             const selected=(event:Event)=>{const item=(event as CustomEvent<{kind:"road"|"intersection";id:number}>).detail;if((item.kind==="road"||item.kind==="intersection")&&Number.isInteger(item.id))showObjectRef.current(item.kind,item.id);};
             win.addEventListener("traffic-pi-view-change",changed);win.addEventListener("traffic-pi-object-select",selected);
             cleanupInput = () => {win.removeEventListener("traffic-pi-view-change",changed);win.removeEventListener("traffic-pi-object-select",selected); doc.removeEventListener("pointerdown", pointerDown, true); doc.removeEventListener("pointermove", pointerMove, true); doc.removeEventListener("pointerup", pointerUp, true); doc.removeEventListener("wheel", stop, true); doc.removeEventListener("keydown", key, true); };
@@ -558,6 +1171,10 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
   const control = async (action: string, params: Record<string, unknown> = {}) => {
     if (!bridgeReady || runtime.status === "loading" || runtime.status === "failed") { setError("场景尚未就绪，请等待加载或重试。"); return false; }
     if (runtime.status === "ended" && ["resume", "set_speed"].includes(action)) { setError("本轮演示已结束，请重新播放当前场景。"); return false; }
+    if (action === "resume" && localSumoRef.current) {
+      // Exiting SUMO overlay before resuming A/B Street prevents native city cars from crossing SUMO-only signals
+      closeLocalSumo();
+    }
     setControlBusy(true);
     try {
       const data = await request(action, params);
@@ -763,6 +1380,16 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
         <div className={styles.scenarioSwitch} role="group" aria-label="交通场景切换">{abstreetScenarios.map(item => <button key={item.id} type="button" aria-pressed={runtime.scenarioId === item.id} disabled={runtime.status === "loading"} onClick={() => { if (item.id !== runtime.scenarioId) selectScene(item); }}><span aria-hidden="true">{item.category === "urban" ? "▦" : "⇄"}</span>{item.label}</button>)}</div>
         <div><strong>{sceneConfig.name}</strong><span role="status">{runtime.status === "ready" ? simulation?.paused ? "已暂停" : "运行中" : runtime.status === "ended" ? "本轮演示已结束" : runtime.status === "failed" ? "加载失败" : "正在加载地图与车辆需求…"} · 批次 {runtime.runId.slice(0,8) || "准备中"}</span></div>
         <button type="button" disabled={runtime.status === "loading"} onClick={() => selectScene(sceneConfig)}>{runtime.status === "ended" ? "重新播放当前场景" : "重新加载"}</button>
+        {city && (
+          <button
+            type="button"
+            aria-pressed={paramsDrawerOpen}
+            onClick={() => setParamsDrawerOpen((v) => !v)}
+            title="唤起 SUMO 参数调优控制台（非阻塞，不遮挡查看地图）"
+          >
+            ⚙ SUMO 参数配置
+          </button>
+        )}
         <TrafficReportButton key={`${sessionId}:${runtime.runId}`} sessionId={sessionId} scenario={sceneConfig} runId={runtime.runId} active={open} />
       </div>
       {mitigationStore.switchBlocked() && <div className={styles.error} role="status"><span>{mitigationStore.recoveryRequired() ? "恢复未确认：继续执行与场景切换已锁定。重新初始化会丢弃当前状态，不等同于恢复。" : "当前任务未结束，请先完成或取消；恢复完成后才能切换场景。"}</span><button type="button" onClick={() => { if (sessionId) mitigationStore.panel(sessionId, true);if(!mitigation?.preset)onViewResults(); }}>返回当前任务</button><button type="button" onClick={cancelMitigation}>取消任务</button>{mitigationStore.recoveryRequired() && <button type="button" disabled={agentBusy || controlBusy || runtime.status === "loading"} onClick={() => { if (window.confirm("无法确认原状态已恢复。是否丢弃当前状态并重新初始化本场景？这不是恢复原状态。")) void loadSceneRef.current(sceneConfig, false, true).catch(error=>setError(String(error))); }}>重新初始化</button>}</div>}
@@ -771,6 +1398,37 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
         {runtime.status === "failed" && <div className={styles.loadNotice} role="alert"><strong>场景加载失败</strong><p>{runtime.error}</p><button type="button" onClick={() => selectScene(sceneConfig)}>重试</button><button type="button" onClick={() => selectScene(abstreetScenarios[0])}>重新加载城市交通</button></div>}
         {runtime.status === "failed" && sceneConfig.snapshot && !fullInitialization && <button type="button" className={styles.fullInitialization} onClick={()=>{setFullInitialization(true);void loadSceneRef.current(sceneConfig).catch(error=>setError(String(error)));}}>使用较慢的完整初始化（仍从08:00开始）</button>}
         {started && !!runtime.runId && resourceRun === runtime.runId && runtime.status !== "failed" && <iframe key={runtime.runId} title="本地交通仿真" src={simulationUrl} allow="fullscreen" style={{ visibility:bridgeReady?"visible":"hidden", width: size.width / scale, height: size.height / scale, transform: `scale(${scale})`, transformOrigin: "top left" }} />}
+        {bridgeReady && city && showSignalMarkers && !nativeUi && (
+          <AbstreetSignalMarkers
+            camera={mapCamera}
+            viewport={size}
+            markers={surfaceSignalMarkers}
+            liveStopBars={liveStopBars}
+            selectedIntersectionId={selectedObject?.kind === "intersection" ? selectedObject.id : null}
+            onSelectIntersection={(intersectionId) => {
+              showObject("intersection", intersectionId);
+            }}
+          />
+        )}
+        {city && (
+          <SumoParamsDrawer
+            open={paramsDrawerOpen}
+            params={paramsStore.params}
+            activePresetId={paramsStore.activePresetId}
+            customPresets={paramsStore.customPresets}
+            entryRoads={localSumo?.entryRoads ?? []}
+            subnetworkRoads={lastSubnetworkRoads}
+            previousRun={previousRunSnap}
+            currentRun={currentRunSnap}
+            busy={localSumoBusy}
+            canRerun={Boolean(bridgeReady && (lastSumoTarget.current || selectedObject))}
+            mcpNotice={mcpParamNotice}
+            onClose={() => setParamsDrawerOpen(false)}
+            onApplyAndRerun={handleApplyParamsAndRerun}
+            onSavePreset={handleSaveCustomPreset}
+            onDeletePreset={handleDeleteCustomPreset}
+          />
+        )}
         {!nativeUi && <>
           <div ref={hud} className={styles.mapHud}>
           <section className={styles.sceneControls} aria-label="场景与时间控制">
@@ -780,11 +1438,17 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
               <label>速度<select aria-label="仿真速度" disabled={!bridgeReady || controlBusy || mitigationBusy} value={simulation?.speedMultiplier ?? 1} onChange={event => void control("set_speed", { speedMultiplier: Number(event.target.value) })}>{[1,5,30,3600].map(speed => <option key={speed} value={speed}>{speed}×</option>)}</select></label></div>
             <small>{bridgeReady ? "控制已就绪" : "等待仿真接口就绪"}</small>
           </section>
-          {city ? <TrafficWorkflow task={latestTask} onStart={startAnalysis} onView={()=>{if(sessionId)mitigationStore.panel(sessionId,true);if(!mitigation?.preset)onViewResults();}} onCancel={latestTask === mitigation ? cancelMitigation : () => { if (sessionId) congestionStore.cancel(sessionId, "用户已取消检测。"); }} /> : <section className={styles.sceneControls} aria-label="高速演示说明"><small>典型高速演示 · 合成路网与需求</small><strong>双向三车道 · 匝道汇入与驶出</strong><p>车辆由 A/B Street 实际运行。08:00 起以 1× 播放，需求持续至 08:32；不提供城市信号优化。</p></section>}
+          {city ? (
+            (!localSumo || mitigationBusy || task?.status === "running") ? (
+              <TrafficWorkflow task={latestTask} onStart={startAnalysis} onView={()=>{if(sessionId)mitigationStore.panel(sessionId,true);if(!mitigation?.preset)onViewResults();}} onCancel={latestTask === mitigation ? cancelMitigation : () => { if (sessionId) congestionStore.cancel(sessionId, "用户已取消检测。"); }} />
+            ) : <div />
+          ) : <section className={styles.sceneControls} aria-label="高速演示说明"><small>典型高速演示 · 合成路网与需求</small><strong>双向三车道 · 匝道汇入与驶出</strong><p>车辆由 A/B Street 实际运行。08:00 起以 1× 播放，需求持续至 08:32；不提供城市信号优化。</p></section>}
+          {(!localSumo || mitigationBusy || task?.status === "running" || !city) && (
           <section className={styles.overview} aria-label="当前任务概览">{!city ? <><small>高速运行概览</small><strong>{runtime.status === "ended" ? "本轮演示已结束" : simulation?.paused ? "已暂停" : bridgeReady ? "车辆运行中" : "准备高速场景"}</strong><span>主线直行 · 匝道汇入 · 驶出</span><span>固定需求 · 种子 42</span><small>本轮 {runtime.runId.slice(0,8)}</small></> : <><small>当前任务概览</small>{latestTask===mitigation && mitigation ? <><strong>{mitigation.round??(mitigation.kind==="reroute"?"路径诱导":mitigation.kind==="departure_delay"?"需求管控":mitigation.kind==="entrance_metering"?"入口控流":"拥堵溯源与治理")}</strong><span>目标道路 {mitigation.targetRoadId??"待确定"} · 路口 {mitigation.context?.intersectionId??"待确定"}</span><span>{mitigation.preset?mitigation.message:!mitigationBusy?"本轮采集已结束":mitigation.kind==="entrance_metering"?mitigation.meteringError??(mitigation.meteringStatus?`${mitigation.meteringStatus.state} · 放行 ${mitigation.meteringStatus.admittedVehicles} · 豁免 ${mitigation.meteringStatus.exemptVehicles} · 上游排队 ${mitigation.meteringStatus.upstreamQueue} · 保护${mitigation.meteringStatus.protection?"中":"关闭"} · 采样 ${mitigation.meteringStatus.simulationTime.toFixed(1)}s`:"等待控流状态"):mitigation.kind && mitigation.kind!=="signal_timing"?`实际改道 ${mitigation.demandStatus?.reroutedVehicles??0} 辆 · 延后 ${mitigation.demandStatus?.postponedVehicles??0} 辆 · 仍等待 ${mitigation.demandStatus?.pendingVehicles??0} 辆`:mitigation.status==="awaiting_selection"?"已暂停，等待选择治理方案":mitigation.signalError??(mitigation.liveSignal?`相位 ${mitigation.liveSignal.currentStage+1} · 剩余 ${mitigation.liveSignal.stageRemainingSeconds?.toFixed(1)??"未提供"}s`:"等待信号状态")}</span>{!mitigation.preset && mitigation.planApplied && <small>新方案已生效 · 已核对</small>}{mitigation.observations.at(-1) && <span>{mitigation.preset?"模型排队":"当前排队"} {mitigation.observations.at(-1)?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.queueVehicles??"未提供"} 辆 · {!mitigation.preset && mitigation.round && `${mitigation.round}通过 ${Math.max(0,(mitigation.observations.at(-1)?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.passedVehicles??0)-(mitigation.observations[0]?.approaches.find(a=>a.roadId===mitigation.targetRoadId)?.passedVehicles??0))} 辆 · `}{mitigation.preset?"模型时刻":"采样"} {mitigation.observations.at(-1)!.simulationTime.toFixed(0)}s</span>}<button type="button" onClick={()=>{if(sessionId)mitigationStore.panel(sessionId,true);if(!mitigation?.preset)onViewResults();}}>查看治理详情</button><button type="button" disabled={!mitigation.targetRoadId} onClick={()=>{taskAutoFollow.current=true;setFollowing(true);void (mitigation.preset || mitigation.kind && mitigation.kind!=="signal_timing"?focus(mitigation.targetRoadId!):focusSignal()).catch(error=>setError(String(error)));}}>定位目标道路</button></> : <><strong>{result ? `${result.roads.length} 处排队道路` : task?.status === "running" ? "正在采集与分析" : "暂无检测结果"}</strong>
             {result ? <><span>道路 {roadIndex >= 0 ? roadIndex + 1 : "—"} / {result.roads.length} · 样本 {result.sampledRoadCount} 条</span><small>采集于 {new Date(result.metricsCollectedAt).toLocaleTimeString()}</small>{viewResult && viewResult.metricsCollectedAt !== task?.result?.metricsCollectedAt && <button type="button" onClick={() => { setViewResult(null); setSelectedRoad(null); }}>历史检测 · 返回最新</button>}{!result.roads.length && <span>当前未发现符合筛选条件的道路</span>}{result.roads.length > 0 && <button type="button" onClick={() => { setFollowing(true); void focus(road?.roadId ?? result.roads[0].roadId).catch(error => setError(String(error))); }}>定位当前道路</button>}</> : <span>通过对话或技能卡片开始分析</span>}
             {result && <div className={styles.overviewActions}><button type="button" onClick={onViewResults}>查看分析结果</button></div>}</>}
           </>}</section>
+          )}
           </div>
           {latestTask===mitigation && mitigationApproach && anchor ? <ObjectDetails label="溯源道路详情" title={mitigationApproach.name && mitigationApproach.name!=="???"?mitigationApproach.name:`道路 ${mitigationApproach.roadId}`} subtitle={`道路 ${mitigationApproach.roadId} → 路口 ${mitigationApproach.toIntersectionId}`} anchor={{x:anchor.x*size.width,y:anchor.y*size.height}} bounds={size} safeTop={safeTop} onClose={()=>setSelectedRoad(null)}>
             <p>{mitigation?.preset?"推演排队":"采集排队"} {mitigationApproach.queueVehicles} 辆 · 路口等待 {mitigationApproach.waitingAtIntersection} 辆</p>
@@ -831,16 +1495,47 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
             result={localSumo}
             loading={localSumoBusy}
             round={sumoRound}
-            frameIndex={sumoFrame}
+            clockSec={sumoClockSec}
             playing={sumoPlaying}
+            loop={sumoLoop}
             speed={sumoSpeed}
             onRoundChange={setSumoRound}
-            onFrameChange={(idx) => { setSumoPlaying(false); setSumoFrame(idx); }}
-            onTogglePlay={() => setSumoPlaying((v) => !v)}
+            onClockChange={(sec) => {
+              setSumoPlaying(false);
+              sumoClockRef.current = sec;
+              setSumoClockSec(sec);
+              pushSumoOverlayAt(localSumo, sumoRound, sec, true);
+            }}
+            onTogglePlay={() => {
+              const dur = localSumo.playback.durationSeconds || 300;
+              if (!sumoPlaying && sumoClockRef.current >= dur - 0.05) {
+                sumoClockRef.current = 0;
+                setSumoClockSec(0);
+              }
+              setSumoPlaying((v) => !v);
+            }}
+            onToggleLoop={setSumoLoop}
             onSpeedChange={setSumoSpeed}
             onRerunStrategy={(strategy) => {
-              const target = lastSumoTarget.current ?? { roadId: localSumo.targetRoadId ?? undefined, intersectionId: localSumo.centerIntersectionId };
+              const target = lastSumoTarget.current ?? { roadId: localSumo.targetRoadId ?? undefined, intersectionId: localSumo.centerIntersectionId, hops: localSumo.hops as 1 | 2 | 3 };
               void runLocalSumo({ ...target, strategy });
+            }}
+            onHopsChange={(nextHops) => {
+              const target = lastSumoTarget.current ?? { roadId: localSumo.targetRoadId ?? undefined, intersectionId: localSumo.centerIntersectionId };
+              void runLocalSumo({ ...target, hops: nextHops, strategy: localSumo.strategy });
+            }}
+            autoGuessSignals={signalStore.autoGuessEnabled}
+            onToggleAutoGuess={(enabled) => {
+              void handleToggleAutoGuess(enabled).catch((err) => setError(err instanceof Error ? err.message : String(err)));
+            }}
+            onSelectIntersection={(intersectionId) => {
+              interruptCamera();
+              void rawRequest.current("focus_on_intersection", { intersectionId, smooth: true }).catch(() => {});
+              showObject("intersection", intersectionId);
+            }}
+            onOpenGovernancePanel={() => {
+              if (sessionId) mitigationStore.panel(sessionId, true);
+              onViewResults();
             }}
             onFocusSubnetwork={() => {
               if (localSumo.subnetworkRoadIds.length) {
@@ -860,6 +1555,17 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
               else try { const data = await request("get_road_metrics") as {roads:{roadId:number}[]}; await control("fit_roads", {roadIds:data.roads.map(road=>road.roadId)}); } catch(error) {setError(String(error));}
             })(); }}>全局</button>
             <button type="button" aria-pressed={following} disabled={!bridgeReady || (!result?.roads.length && !mitigation?.targetRoadId)} onClick={() => { taskAutoFollow.current=true; setFollowing(true); void (latestTask===mitigation && mitigation?.context?.signal && !mitigation.preset && (!mitigation.kind || mitigation.kind==="signal_timing") ? focusSignal() : focus(latestTask===mitigation && mitigation?.targetRoadId!==undefined ? mitigation.targetRoadId : road?.roadId ?? result!.roads[0].roadId)).catch(error => setError(String(error))); }}>跟随任务</button>
+            {city && (
+              <button
+                type="button"
+                aria-pressed={showSignalMarkers}
+                disabled={!bridgeReady}
+                onClick={() => setShowSignalMarkers((v) => !v)}
+                title="在地图表面显示/隐藏红绿灯标识（含 OSM 原生、自动补灯与自定义信号灯）"
+              >
+                🚦 灯标
+              </button>
+            )}
           </>}
         </div>
         <div className={styles.moreActions}>
@@ -869,6 +1575,39 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, agent
       </div>
       <footer className={styles.footer}><span>{city ? "轻量需求 · 80,004人 / 160,008行程 · 30%人员完整行程链 · 种子42 · 公交计划不变" : "Traffic Pi 合成路网与需求 · A/B Street v0.3.49 · 车辆供给至 08:32"}</span><span>无任务时离开自动暂停 · 返回恢复</span></footer>
     </section>
-    {open && selectedObject && !mitigationBusy && <SimulationObjectPanel object={selectedObject} request={objectRequest} onSelect={showObject} onLocalSumo={city ? (target) => void runLocalSumo(target) : undefined} localSumoBusy={localSumoBusy} onClose={()=>{objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));}}/>}
+    {open && selectedObject && !mitigationBusy && (
+      <SimulationObjectPanel
+        object={selectedObject}
+        request={objectRequest}
+        onSelect={showObject}
+        onLocalSumo={city ? (target) => void runLocalSumo(target) : undefined}
+        localSumoBusy={localSumoBusy}
+        signalOverride={
+          selectedObject.kind === "intersection"
+            ? signalStore.junctions[String(selectedObject.id)] ?? null
+            : null
+        }
+        solvedSignalConfig={
+          selectedObject.kind === "intersection"
+            ? localSumo?.signalConfigs?.find((c) => c.intersectionId === selectedObject.id) ?? null
+            : null
+        }
+        autoGuessSignals={signalStore.autoGuessEnabled}
+        liveSignalCountdown={
+          selectedObject.kind === "intersection" && localSumo
+            ? getAllTlsCountdowns(localSumo, sumoRound, sumoClockSec).find(
+                (t) => t.intersectionId === selectedObject.id,
+              ) ?? null
+            : null
+        }
+        onSaveSignal={city ? handleSaveSignal : undefined}
+        onResetSignal={city ? handleResetSignal : undefined}
+        onClose={() => {
+          objectVersion.current++;
+          setSelectedObject(null);
+          window.dispatchEvent(new Event("traffic-close-object"));
+        }}
+      />
+    )}
   </>;
 }

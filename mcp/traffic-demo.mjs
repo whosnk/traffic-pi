@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import * as z from "zod/v4";
 
 const simulationEndpoint = new URL("/api/simulation-demo", process.env.TRAFFIC_PI_BASE_URL || "http://127.0.0.1:30141").href;
+const sumoParamsEndpoint = new URL("/api/local-sumo/params", process.env.TRAFFIC_PI_BASE_URL || "http://127.0.0.1:30141").href;
 const server = new McpServer({ name: "traffic-demo", version: "2.0.0" });
 const roadIds = z.array(z.number().int().nonnegative()).max(100).optional();
 const intersectionIds = z.array(z.number().int().nonnegative()).max(100).optional();
@@ -101,5 +102,61 @@ tool("apply_signal_plan", "修改指定路口各相位时长；首次修改前�
 tool("restore_signal_plan", "恢复该路口首次修改前保存的信号方案。", { intersectionId: z.number().int().nonnegative() });
 tool("capture_metrics", "运行并保存一个统计时段。方案采集必须指定 baselineCaptureId，系统会从同一基准检查点重跑。", { captureId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/), durationSeconds: z.number().positive().max(86400), baselineCaptureId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).optional() });
 tool("compare_metrics", "比较两个同场景、同需求、同种子、同统计时段的指标快照。条件不一致时拒绝比较。", { baselineCaptureId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/), treatmentCaptureId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/) });
+
+server.registerTool("get_sumo_params", {
+  description: "读取当前局部 SUMO 仿真的 4 组调优参数（范围与时钟、需求与流量、微观驾驶模型、治理策略参数）及可用预设。",
+  inputSchema: {
+    scenarioId: z.string().optional(),
+  },
+}, async ({ scenarioId }) => {
+  try {
+    const url = new URL(sumoParamsEndpoint);
+    url.searchParams.set("scenario", scenarioId || "abstreet-chongqing");
+    const response = await fetch(url.href, { signal: AbortSignal.timeout(10000) });
+    const data = await response.json();
+    return {
+      isError: !response.ok || !data.ok,
+      content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+      structuredContent: data,
+    };
+  } catch (error) {
+    const err = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    return { isError: true, content: [{ type: "text", text: JSON.stringify(err) }], structuredContent: err };
+  }
+});
+
+server.registerTool("update_sumo_params", {
+  description: "修改局部 SUMO 参数（支持切换预设 default/morning_peak/idm_conservative 或按 scope/demand/driver/mitigation 分组局部覆盖），持久化至 .traffic-pi/params/ 并可选自动触发工作台 1–3 秒重跑。",
+  inputSchema: {
+    scenarioId: z.string().optional(),
+    presetId: z.string().optional(),
+    params: z.record(z.string(), z.unknown()).optional(),
+    triggerRerun: z.boolean().optional(),
+  },
+}, async ({ scenarioId, presetId, params, triggerRerun = true }) => {
+  try {
+    const response = await fetch(sumoParamsEndpoint, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scenarioId: scenarioId || "abstreet-chongqing",
+        ...(presetId ? { presetId } : {}),
+        ...(params ? { params } : {}),
+        triggerRerun,
+        updatedBy: "mcp",
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await response.json();
+    return {
+      isError: !response.ok || !data.ok,
+      content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+      structuredContent: data,
+    };
+  } catch (error) {
+    const err = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    return { isError: true, content: [{ type: "text", text: JSON.stringify(err) }], structuredContent: err };
+  }
+});
 
 await server.connect(new StdioServerTransport());

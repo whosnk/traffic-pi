@@ -1,0 +1,321 @@
+.panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #22c55e 38%, var(--border));
+  background: color-mix(in srgb, var(--bg-panel) 96%, #0f172a);
+  display: grid;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.titleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.titleWrap strong {
+  font-size: 13px;
+}
+
+.sourceBadge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+
+.sourceBadge[data-source="auto_guessed"] {
+  background: color-mix(in srgb, #0ea5e9 18%, transparent);
+  color: #0284c7;
+}
+
+.sourceBadge[data-source="osm"] {
+  background: color-mix(in srgb, #22c55e 18%, transparent);
+  color: #15803d;
+}
+
+.sourceBadge[data-source="user_override"] {
+  background: color-mix(in srgb, #f59e0b 20%, transparent);
+  color: #b45309;
+}
+
+:global(html.dark) .sourceBadge[data-source="auto_guessed"] {
+  color: #7dd3fc;
+}
+
+:global(html.dark) .sourceBadge[data-source="osm"] {
+  color: #86efac;
+}
+
+:global(html.dark) .sourceBadge[data-source="user_override"] {
+  color: #fcd34d;
+}
+
+.switchLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switchLabel input {
+  accent-color: #22c55e;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.summaryRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ring {
+  width: 84px;
+  height: 84px;
+  flex: none;
+}
+
+.ringTrack {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 7;
+}
+
+.ringTitle {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--text);
+}
+
+.ringSub {
+  font-size: 9px;
+  fill: var(--text-muted);
+}
+
+.controlsCol {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+
+.modeRow {
+  display: inline-flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+}
+
+.modeRow button {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modeRow button[aria-pressed="true"] {
+  background: var(--bg-panel);
+  color: var(--accent);
+  border-color: var(--border);
+}
+
+.offsetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.offsetRow input {
+  width: 64px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.phaseList {
+  display: grid;
+  gap: 8px;
+}
+
+.phaseCard {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: grid;
+  gap: 6px;
+}
+
+.phaseCard[data-active="true"] {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #22c55e 40%, transparent);
+}
+
+.phaseHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.phaseDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.phaseNameInput {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.removeBtn {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.removeBtn:hover:not(:disabled) {
+  color: #ef4444;
+  border-color: #ef4444;
+}
+
+.numGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.numField {
+  display: grid;
+  gap: 2px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.numField input {
+  width: 100%;
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.movementsBox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.moveChip {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.moveChip[aria-pressed="true"] {
+  background: color-mix(in srgb, #22c55e 18%, var(--bg-panel));
+  border-color: #22c55e;
+  color: #15803d;
+  font-weight: 600;
+}
+
+:global(html.dark) .moveChip[aria-pressed="true"] {
+  color: #86efac;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.btnPrimary {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: #0369a1;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.error {
+  margin: 0;
+  font-size: 11px;
+  color: #dc2626;
+}

@@ -45,3 +45,8 @@ next-env.d.ts
 e2e_*.mjs
 /tmp_abstreet_source/
 .traffic-pi/reports/
+.traffic-pi/cache/
+integrations/local_sumo/**/__pycache__/
+.traffic-pi/params/
+.traffic-pi/signals/
+.traffic-pi/snapshots/

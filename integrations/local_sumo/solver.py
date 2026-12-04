@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,17 @@ from typing import Any
 import libsumo
 import sumo
 import sumolib
+
+if __package__:
+    from . import signals, trace_adapter
+    from .params import load_params_store, normalize_params
+else:
+    import signals
+    import trace_adapter
+    from params import load_params_store, normalize_params
+
+
+CLASS_CODES = {"car": 0, "bus": 1, "truck": 2}
 
 
 def _netconvert_bin() -> str:
@@ -52,11 +64,20 @@ def _edge_road_id(edge_id: str) -> int | None:
     return None
 
 
-def _build_local_network(subnetwork: dict[str, Any], workdir: Path) -> tuple[Path, dict[str, dict[str, Any]]]:
+def _abstreet_vehicle_center(sx, sy, angle, length):
+    rad = math.radians(angle)
+    return sx - 0.5 * length * math.sin(rad), -sy + 0.5 * length * math.cos(rad)
+
+
+def _build_local_network(subnetwork: dict[str, Any], workdir: Path,
+                         resolved_signals: dict[int, dict] | None = None) -> tuple[Path, dict[str, dict[str, Any]]]:
     nodes = subnetwork.get("nodes") or []
     roads = subnetwork.get("roads") or []
     if not nodes or not roads:
         raise ValueError("局部子网缺少节点或道路数据")
+
+    if resolved_signals is None:
+        resolved_signals = signals.resolve_junction_signal_types(subnetwork, {}, False)
 
     nod_path = workdir / "local.nod.xml"
     edg_path = workdir / "local.edg.xml"
@@ -68,14 +89,13 @@ def _build_local_network(subnetwork: dict[str, Any], workdir: Path) -> tuple[Pat
         nid = int(node["id"])
         x, y = float(node["x"]), float(node["y"])
         node_coords[nid] = (x, y)
-        is_sig = bool(node.get("signalized")) and not bool(node.get("boundary"))
         ET.SubElement(
             nod_root,
             "node",
             id=f"n_{nid}",
             x=f"{x:.2f}",
             y=f"{-y:.2f}",
-            type="traffic_light" if is_sig else "priority",
+            type="traffic_light" if resolved_signals[nid]["enabled"] else "priority",
         )
     ET.ElementTree(nod_root).write(nod_path, encoding="utf-8", xml_declaration=True)
 
@@ -162,6 +182,8 @@ def _build_local_network(subnetwork: dict[str, Any], workdir: Path) -> tuple[Pat
         str(edg_path),
         "--output-file",
         str(net_path),
+        "--default.lanewidth",
+        "3.0",
         "--offset.disable-normalization",
         "true",
         "--no-turnarounds",
@@ -174,7 +196,63 @@ def _build_local_network(subnetwork: dict[str, Any], workdir: Path) -> tuple[Pat
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     if proc.returncode != 0 or not net_path.exists():
         raise RuntimeError(f"netconvert 编译局部路网失败: {(proc.stderr or proc.stdout).strip()[:400]}")
+    _sanitize_default_tls_phases(net_path)
     return net_path, edge_meta
+
+
+def _sanitize_default_tls_phases(net_path: Path) -> None:
+    """Suppress netconvert's permanent right-turn-on-red ('g'/'G') when all non-right
+    movements on the same incoming approach are red or yellow, so vehicles visibly obey
+    red stop bars instead of crossing through a red approach."""
+    tree = ET.parse(net_path)
+    root = tree.getroot()
+    # Map tl_id -> from_edge -> list[(linkIndex, dir_code)]
+    tl_edge_links: dict[str, dict[str, list[tuple[int, str]]]] = defaultdict(lambda: defaultdict(list))
+    for conn in root.findall("connection"):
+        tl_id = conn.get("tl")
+        link_str = conn.get("linkIndex")
+        from_edge = conn.get("from")
+        if not tl_id or link_str is None or not from_edge or from_edge.startswith(":"):
+            continue
+        try:
+            link_idx = int(link_str)
+        except ValueError:
+            continue
+        if link_idx >= 0:
+            tl_edge_links[tl_id][from_edge].append((link_idx, conn.get("dir") or ""))
+
+    changed = False
+    for tl_logic in root.findall("tlLogic"):
+        tl_id = tl_logic.get("id")
+        if not tl_id or tl_id not in tl_edge_links:
+            continue
+        edge_map = tl_edge_links[tl_id]
+        for phase in tl_logic.findall("phase"):
+            state = phase.get("state") or ""
+            if not state:
+                continue
+            chars = list(state)
+            for links in edge_map.values():
+                non_right = [idx for idx, d in links if d not in ("r", "R") and idx < len(chars)]
+                right = [idx for idx, d in links if d in ("r", "R") and idx < len(chars)]
+                if not non_right or not right:
+                    continue
+                nr_states = {chars[idx] for idx in non_right}
+                if nr_states <= {"r", "R"}:
+                    for idx in right:
+                        if chars[idx] in ("g", "G"):
+                            chars[idx] = "r"
+                            changed = True
+                elif nr_states <= {"y", "Y", "r", "R"} and any(s in ("y", "Y") for s in nr_states):
+                    for idx in right:
+                        if chars[idx] in ("g", "G"):
+                            chars[idx] = "y"
+                            changed = True
+            new_state = "".join(chars)
+            if new_state != state:
+                phase.set("state", new_state)
+    if changed:
+        tree.write(net_path, encoding="utf-8", xml_declaration=True)
 
 
 def _find_routes(
@@ -182,6 +260,7 @@ def _find_routes(
     edge_meta: dict[str, dict[str, Any]],
     center_node_id: str,
     target_edge_id: str | None,
+    entry_edges: set[str] | None = None,
 ) -> list[tuple[list[str], float]]:
     # Build directed adjacency using actual SUMO compiled outgoing connections
     adj: dict[str, list[str]] = {}
@@ -197,11 +276,13 @@ def _find_routes(
             in_deg[out_id] += 1
 
     # Entry candidates: edges with low in-degree or starting at boundary nodes
-    entries = [eid for eid in valid_ids if in_deg[eid] == 0]
-    if not entries:
-        entries = list(valid_ids)
+    entries = [eid for eid in adj if in_deg[eid] == 0]
+    if entry_edges is not None:
+        entries = [eid for eid in adj if eid in entry_edges]
+    elif not entries:
+        entries = list(adj)
     # Also ensure upstream/target edges are represented so demand actually reaches the center
-    if target_edge_id and target_edge_id in valid_ids and target_edge_id not in entries:
+    if entry_edges is None and target_edge_id and target_edge_id in valid_ids and target_edge_id not in entries:
         # Try finding edges that can reach target_edge_id
         rev_adj: dict[str, list[str]] = defaultdict(list)
         for src_e, dsts in adj.items():
@@ -263,7 +344,7 @@ def _find_routes(
             for nxt in outs[:3]:
                 q.append(path + [nxt])
 
-    if not routes and valid_edges:
+    if not routes and valid_edges and entry_edges is None:
         for edge in valid_edges[:6]:
             routes.append(([edge.getID()], 120.0))
     return routes
@@ -275,40 +356,65 @@ def _write_routes(
     target_edge_id: str | None,
     duration: int,
     workdir: Path,
-) -> tuple[Path, int]:
+    seed: int,
+    params: dict,
+    boundary_nodes: set[int],
+    trace=None,
+    strict_trace_only=False,
+) -> tuple[Path, int, list[dict], set[str]]:
     rou_path = workdir / "local.rou.xml"
     root = ET.Element("routes")
-    ET.SubElement(
-        root,
-        "vType",
-        id="car",
-        accel="2.6",
-        decel="4.5",
-        sigma="0.35",
-        length="4.5",
-        minGap="2.2",
-        maxSpeed="16.7",
-    )
+    driver = params["driver"]
+    attrs = {key: str(value) for key, value in driver.items()
+             if key != "sigma" or driver["carFollowModel"] == "Krauss"}
+    for kind, vclass, length, speed, accel_factor, decel_factor in (
+        ("car", "passenger", "4.5", "16.7", 1.0, 1.0),
+        ("bus", "bus", "11.2", "13.9", 1.5 / 2.6, 3.6 / 4.5),
+        ("truck", "truck", "7.8", "14.5", 1.7 / 2.6, 3.8 / 4.5),
+    ):
+        ET.SubElement(root, "vType", id=kind, vClass=vclass, length=length, maxSpeed=speed,
+                      **{**attrs, "accel": str(round(driver["accel"] * accel_factor, 3)),
+                         "decel": str(round(driver["decel"] * decel_factor, 3))})
 
-    # Normalize total hourly demand to realistic observable local subnetwork flow (350..1600 veh/h)
+    demand = params["demand"]
+    mix = demand["vehicleMix"]
+    flow_scale = demand["flowScale"]
+    overrides = demand["entryOverridesVph"]
+    trace_trips, covered = trace_adapter.build_trace_trips(trace, routes, params, duration, seed)
+    trace_active = trace_adapter.uses_trace_demand(trace)
     raw_total = sum(w for _, w in routes) or 1.0
     observed_pressure = sum(m["queue"] * 22 + m["active"] * 10 for m in edge_meta.values())
     total_vph = max(480.0, min(1800.0, 520.0 + observed_pressure))
+    base_flows = [max(30.0, min(650.0, total_vph * weight / raw_total)) for _, weight in routes]
+    entry_roads = {}
+    boundary_entries = set()
+    override_groups = defaultdict(list)
+    for (path, _), base_vph in zip(routes, base_flows):
+        meta = edge_meta[path[0]]
+        rid = meta["roadId"]
+        entry = entry_roads.setdefault(rid, {"roadId": rid, "name": meta["name"], "baseFlowVph": 0.0})
+        entry["baseFlowVph"] += base_vph
+        if str(rid) in overrides:
+            override_groups[str(rid)].append((path, base_vph))
+        if meta["fromI"] in boundary_nodes:
+            boundary_entries.add(rid)
 
-    planned_trips = 0
     # Seed initial queued vehicles near t=0..15s on routes touching target so congestion is visible immediately
-    seed_trips: list[tuple[float, str, list[str]]] = []
+    seed_trips: list[tuple[float, str, list[str]]] = trace_trips
     target_routes = [r for r, _ in routes if target_edge_id and target_edge_id in r] or [r for r, _ in routes[:2]]
     initial_q = edge_meta[target_edge_id]["queue"] if target_edge_id and target_edge_id in edge_meta else 8
-    seed_count = max(6, min(28, int(initial_q * 0.8) + 6))
-    for i in range(seed_count):
+    seed_count = round(max(6, min(28, int(initial_q * 0.8) + 6)) * flow_scale)
+    target_routes = [r for r in target_routes if str(edge_meta[r[0]]["roadId"]) not in overrides]
+    for i in range(seed_count if target_routes and not trace_active else 0):
         path = target_routes[i % len(target_routes)]
         depart = round(i * 0.85, 2)
         seed_trips.append((depart, f"seed_{i}", path))
 
-    for idx, (path, weight) in enumerate(routes):
-        vph = max(30.0, min(650.0, total_vph * (weight / raw_total)))
-        interval = 3600.0 / vph
+    for idx, ((path, _), base_vph) in enumerate(zip(routes, base_flows)):
+        rid = edge_meta[path[0]]["roadId"]
+        if str(rid) in overrides or path[0] in covered or (trace_active and strict_trace_only):
+            continue
+        interval = 3600.0 / (base_vph * flow_scale)
         t = (idx % 5) * 0.6 + 1.0
         n = 0
         while t < duration - 5:
@@ -316,22 +422,87 @@ def _write_routes(
             t += interval
             n += 1
 
+    # Schedule one departure stream per overridden road, then distribute it over its routes.
+    for rid, group in override_groups.items():
+        departures = round(duration * overrides[rid] / 3600)
+        if not departures:
+            continue
+        rng = random.Random(f"{seed}:{rid}")
+        paths, weights = zip(*group)
+        for n, path in enumerate(rng.choices(paths, weights, k=departures)):
+            t = (n + 0.5) * duration / departures
+            seed_trips.append((round(t, 2), f"entry_{rid}_{n}", path))
+
     seed_trips.sort(key=lambda item: (item[0], item[1]))
-    for depart, vid, path in seed_trips:
+    # Space the draws evenly so short runs stay close to the requested mix, then shuffle by seed.
+    rng = random.Random(seed)
+    scale = max(mix.values())
+    car, bus, truck = (mix.get(kind, 0) / scale for kind in CLASS_CODES)
+    offset = rng.random()
+    classes = []
+    for i in range(len(seed_trips)):
+        draw = (car + bus + truck) * (i + offset) / len(seed_trips)
+        classes.append("car" if draw < car else "bus" if draw < car + bus else "truck")
+    rng.shuffle(classes)
+    for (depart, vid, path), kind in zip(seed_trips, classes):
         veh = ET.SubElement(
             root,
             "vehicle",
             id=vid,
-            type="car",
-            depart=f"{depart:.2f}",
+            type=kind,
+            depart=str(depart) if vid.startswith("trace_") else f"{depart:.2f}",
             departLane="best",
             departSpeed="max",
         )
         ET.SubElement(veh, "route", edges=" ".join(path))
-        planned_trips += 1
 
     ET.ElementTree(root).write(rou_path, encoding="utf-8", xml_declaration=True)
-    return rou_path, planned_trips
+    return rou_path, len(seed_trips), [entry_roads[rid] for rid in sorted(boundary_entries or entry_roads.keys())], covered
+
+
+def _reroute_trips(net, rou_path, target_edge_id, ratio, seed):
+    if not target_edge_id or not ratio:
+        return rou_path, set(), 0
+    target = net.getEdge(target_edge_id)
+    tree = ET.parse(rou_path)
+    alternatives = {}
+    eligible = []
+    for vehicle in tree.getroot().iter("vehicle"):
+        route = vehicle.find("route")
+        edges = route.get("edges").split()
+        if target_edge_id not in edges[1:-1] or target_edge_id in (edges[0], edges[-1]):
+            continue
+        vclass = "passenger" if vehicle.get("type") == "car" else vehicle.get("type")
+        key = edges[0], edges[-1], vclass
+        if key not in alternatives:
+            first, last = map(net.getEdge, key[:2])
+            parents = {first: None}
+            queue = deque([first])
+            while queue and last not in parents:
+                edge = queue.popleft()
+                for next_edge in edge.getAllowedOutgoing(vclass):
+                    if next_edge != target and next_edge not in parents:
+                        parents[next_edge] = edge
+                        queue.append(next_edge)
+            alternative = []
+            if last in parents:
+                edge = last
+                while edge is not None:
+                    alternative.append(edge.getID())
+                    edge = parents[edge]
+            alternatives[key] = " ".join(reversed(alternative))
+        if alternatives[key]:
+            eligible.append((vehicle, route, alternatives[key]))
+
+    rerouted = set()
+    for vehicle, route, alternative in random.Random(seed).sample(eligible, round(len(eligible) * ratio)):
+        route.set("edges", alternative)
+        rerouted.add(vehicle.get("id"))
+    if not rerouted:
+        return rou_path, rerouted, len(eligible)
+    candidate_path = rou_path.with_name("candidate.rou.xml")
+    tree.write(candidate_path, encoding="utf-8", xml_declaration=True)
+    return candidate_path, rerouted, len(eligible)
 
 
 def _extract_signal_bars(net: sumolib.net.Net) -> tuple[list[dict[str, Any]], list[tuple[str, int]]]:
@@ -339,46 +510,88 @@ def _extract_signal_bars(net: sumolib.net.Net) -> tuple[list[dict[str, Any]], li
     link_index_map: list[tuple[str, int]] = []
     for tls in net.getTrafficLights():
         tls_id = tls.getID()
-        seen_lanes: set[str] = set()
-        for conn in tls.getConnections():
-            in_lane = conn[0]
-            link_idx = int(conn[2])
-            lane_id = in_lane.getID()
-            if lane_id in seen_lanes:
-                continue
-            seen_lanes.add(lane_id)
+        lane_links = {}
+        for in_lane, _, link_idx in tls.getConnections():
+            if link_idx >= 0:
+                lane_links.setdefault(in_lane.getID(), (in_lane, set()))[1].add(link_idx)
+        for in_lane, links in lane_links.values():
             shape = in_lane.getShape()
-            if len(shape) < 2:
+            if not shape:
                 continue
             x2, y2 = shape[-1]
-            x1, y1 = shape[-2]
+            prev = next((point for point in reversed(shape[:-1]) if point != shape[-1]), None)
+            if prev is None:
+                continue
+            x1, y1 = prev
             dx, dy = x2 - x1, y2 - y1
-            length = math.hypot(dx, dy) or 1.0
+            length = math.hypot(dx, dy)
             nx, ny = -dy / length, dx / length
-            half_w = 1.5
-            # Convert back to A/B Street coordinates (y flipped)
-            bars.append(
-                {
-                    "x1": round(x2 + nx * half_w, 2),
-                    "y1": round(-(y2 + ny * half_w), 2),
-                    "x2": round(x2 - nx * half_w, 2),
-                    "y2": round(-(y2 - ny * half_w), 2),
+            half_w = 1.35
+            width = 2 * half_w / len(links)
+            for i, link_idx in enumerate(sorted(links)):
+                left, right = half_w - i * width, half_w - (i + 1) * width
+                bars.append({
+                    "x1": round(x2 + nx * left, 2),
+                    "y1": round(-(y2 + ny * left), 2),
+                    "x2": round(x2 + nx * right, 2),
+                    "y2": round(-(y2 + ny * right), 2),
                     "tlsId": tls_id,
                     "linkIndex": link_idx,
-                }
-            )
-            link_index_map.append((tls_id, link_idx))
+                })
+                link_index_map.append((tls_id, link_idx))
     return bars, link_index_map
+
+
+def _signal_plan(tls_id, logic, start_time, offset):
+    tls = libsumo.trafficlight
+    links = [
+        (_edge_road_id(src.rsplit("_", 1)[0]), _edge_road_id(dst.rsplit("_", 1)[0]), index)
+        for index, group in enumerate(tls.getControlledLinks(tls_id))
+        for src, dst, _ in group
+    ]
+    stages = []
+    for index, phase in enumerate(logic.phases):
+        movements = {}
+        for src, dst, link in links:
+            state = phase.state[link]
+            if src is not None and dst is not None and state in "Gg":
+                movements[src, dst] = movements.get((src, dst), False) or state == "G"
+        stages.append({
+            "index": index,
+            "durationSeconds": phase.duration,
+            "minimumSeconds": phase.minDur if logic.type != 0 and phase.minDur >= 0 else (
+                min(phase.duration, 10) if movements and "y" not in phase.state.lower() else phase.duration
+            ),
+            "fixed": logic.type == 0,
+            "movements": [
+                {"fromRoadId": src, "toRoadId": dst, "crosswalk": False, "protected": protected}
+                for (src, dst), protected in movements.items()
+            ],
+        })
+    return {
+        "intersectionId": int(tls_id[2:]),
+        "offsetSeconds": offset,
+        **({"programId": logic.programID, "cycleSeconds": round(sum(phase.duration for phase in logic.phases), 1)}
+           if logic.programID != "0" else {}),
+        "currentStage": tls.getPhase(tls_id),
+        "stageRemainingSeconds": round(max(0.0, tls.getNextSwitch(tls_id) - libsumo.simulation.getTime()), 1),
+        "simulationTime": start_time,
+        "stages": stages,
+    }
 
 
 def _optimize_tls_logic(
     tls_id: str,
     target_edge_id: str | None,
+    mitigation: dict,
 ) -> tuple[Any | None, str]:
     logics = libsumo.trafficlight.getAllProgramLogics(tls_id)
     if not logics:
         return None, ""
-    base = logics[0]
+    program_id = libsumo.trafficlight.getProgram(tls_id)
+    base = next(logic for logic in logics if logic.programID == program_id)
+    if base.type != 0:
+        return None, "候选轮保留感应控制及已配置的绿灯时长范围。"
     controlled = libsumo.trafficlight.getControlledLinks(tls_id)
     target_indices: set[int] = set()
     if target_edge_id:
@@ -388,15 +601,12 @@ def _optimize_tls_logic(
                     target_indices.add(idx)
 
     phases = list(base.phases)
-    if len(phases) < 2:
-        return None, ""
-
     green_phases = [
         i
         for i, ph in enumerate(phases)
         if ("G" in ph.state or "g" in ph.state) and "y" not in ph.state and "Y" not in ph.state
     ]
-    if len(green_phases) < 2:
+    if not green_phases:
         return None, ""
 
     target_greens = [
@@ -407,29 +617,22 @@ def _optimize_tls_logic(
     if not target_greens:
         target_greens = [green_phases[0]]
     donor_greens = [i for i in green_phases if i not in target_greens]
-    if not donor_greens:
-        return None, ""
-
-    delta = 8.0
+    delta = mitigation["signalGreenDeltaSec"]
+    min_green = mitigation["minGreenSec"]
     durations = [float(ph.duration) for ph in phases]
-    reclaimed = 0.0
-    for di in donor_greens:
-        spare = max(0.0, durations[di] - 10.0)
-        take = min(spare, (delta - reclaimed) / max(1, len(donor_greens)))
-        if take > 0:
+    reclaimed = delta
+    if mitigation["lockCycle"]:
+        reclaimed = 0.0
+        for di in donor_greens:
+            take = min(max(0.0, durations[di] - min_green), (delta - reclaimed) / len(donor_greens))
             durations[di] -= take
             reclaimed += take
-    # Second pass if still short
-    for di in donor_greens:
-        if reclaimed >= delta - 0.01:
-            break
-        spare = max(0.0, durations[di] - 10.0)
-        take = min(spare, delta - reclaimed)
-        durations[di] -= take
-        reclaimed += take
-
-    if reclaimed < 2.0:
-        return None, ""
+        for di in donor_greens:
+            take = min(max(0.0, durations[di] - min_green), max(0.0, delta - reclaimed))
+            durations[di] -= take
+            reclaimed += take
+        if reclaimed <= 0.0:
+            return None, ""
 
     per_target = reclaimed / len(target_greens)
     for ti in target_greens:
@@ -445,7 +648,9 @@ def _optimize_tls_logic(
         base.currentPhaseIndex,
         new_phases,
     )
-    desc = f"目标方向绿灯相位增加 {reclaimed:.0f} 秒（总周期保持不变，非目标绿灯相位等量微调且不低于 10 秒）"
+    change = (f"总周期保持不变，供给相位不缩短至 {min_green:g} 秒以下"
+              if mitigation["lockCycle"] else "总周期随之延长")
+    desc = f"目标方向绿灯相位增加 {reclaimed:g} 秒（{change}）"
     return new_logic, desc
 
 
@@ -464,7 +669,19 @@ def _run_sumo_round(
     center_tls_id: str | None,
     target_edge_id: str | None,
     metering_edge_id: str | None,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
+    tll_path: Path | None,
+    applied_signals: dict[str, dict],
+    signal_offsets: dict[str, float],
+    params: dict,
+    planned_trips: int,
+    backpressure: trace_adapter.ExitBackpressureController,
+    rerouted_vehicles=frozenset(),
+    closure_lane: str | None = None,
+):
+    step_length = params["scope"]["stepLength"]
+    mitigation = params["mitigation"]
+    closure = mitigation["closure"]
+    substeps = int(1 / step_length)
     sumo_args = [
         "sumo",
         "-n",
@@ -478,28 +695,59 @@ def _run_sumo_round(
         "--no-warnings",
         "true",
         "--time-to-teleport",
-        "120",
+        str(max(300, duration + 60)) if backpressure.windows else "120",
         "--step-length",
-        "1.0",
+        str(step_length),
     ]
+    if closure_lane:
+        # A temporary lane restriction can invalidate a turn on an otherwise valid planned route.
+        sumo_args.extend(["--ignore-route-errors", "true"])
+    if tll_path:
+        sumo_args.extend(["-a", str(tll_path)])
     libsumo.start(sumo_args)
     strategy_note = ""
     try:
+        tls = libsumo.trafficlight
+        for tls_id, program in applied_signals.items():
+            if tls.getProgram(tls_id) != program["programId"]:
+                tls.setProgram(tls_id, program["programId"])
         if apply_strategy == "signal_timing" and center_tls_id:
-            opt_logic, desc = _optimize_tls_logic(center_tls_id, target_edge_id)
+            opt_logic, strategy_note = _optimize_tls_logic(center_tls_id, target_edge_id, mitigation)
             if opt_logic is not None:
-                libsumo.trafficlight.setProgramLogic(center_tls_id, opt_logic)
-                strategy_note = desc
+                phase = tls.getPhase(center_tls_id)
+                elapsed = tls.getPhaseDuration(center_tls_id) - tls.getNextSwitch(center_tls_id)
+                opt_logic.currentPhaseIndex = phase
+                tls.setProgramLogic(center_tls_id, opt_logic)
+                tls.setPhaseDuration(center_tls_id, max(1.0, opt_logic.phases[phase].duration - elapsed))
+
+        signal_plan = None
+        signal_meta = []
+        for tls_id in tls.getIDList():
+            program_id = tls.getProgram(tls_id)
+            logic = next(logic for logic in tls.getAllProgramLogics(tls_id) if logic.programID == program_id)
+            signal_meta.append({
+                "tlsId": tls_id,
+                "intersectionId": int(tls_id[2:]),
+                "cycleSeconds": round(sum(phase.duration for phase in logic.phases), 1),
+                "phaseCount": len(logic.phases),
+            })
+            if tls_id == center_tls_id:
+                signal_plan = _signal_plan(tls_id, logic, start_time, signal_offsets[tls_id])
+        lane_lengths = {}
 
         samples: list[dict[str, Any]] = []
         frames: list[dict[str, Any]] = []
         passed_counts: dict[str, int] = defaultdict(int)
         prev_edge_vehicles: dict[str, set[str]] = defaultdict(set)
+        monitored_edges = list(dict.fromkeys(eid for item in monitored_roads for eid in item["edgeIds"]))
+        departed_trips = arrived_trips = backlog_peak = 0
+        internal_waiting = 0.0
         metered_vehicles: set[str] = set()
-        # Metering state (80%/60% occupancy hysteresis)
+        admitted_vehicles: set[str] = set()
         metering_protection = False
         last_admit_t = -999.0
-        metering_interval = 2.8
+        metering_interval = mitigation["meteringIntervalSec"]
+        high_occ, low_occ = mitigation["meteringHighOcc"], mitigation["meteringLowOcc"]
 
         all_road_edges: dict[int, list[str]] = defaultdict(list)
         for eid, meta in edge_meta.items():
@@ -531,11 +779,7 @@ def _run_sumo_round(
             return {
                 "simulationTime": round(start_time + t_sec, 1),
                 "approaches": approaches,
-                "currentStage": (
-                    int(libsumo.trafficlight.getPhase(center_tls_id))
-                    if center_tls_id and center_tls_id in libsumo.trafficlight.getIDList()
-                    else None
-                ),
+                "currentStage": tls.getPhase(center_tls_id) if signal_plan else None,
             }
 
         def capture_frame(t_sec: int) -> dict[str, Any]:
@@ -543,8 +787,9 @@ def _run_sumo_round(
             for vid in libsumo.vehicle.getIDList():
                 sx, sy = libsumo.vehicle.getPosition(vid)
                 angle = libsumo.vehicle.getAngle(vid)
+                cx, cy = _abstreet_vehicle_center(sx, sy, angle, libsumo.vehicle.getLength(vid))
                 speed = libsumo.vehicle.getSpeed(vid)
-                role = "metered" if vid in metered_vehicles else "normal"
+                role = "metered" if vid in metered_vehicles else "rerouted" if vid in rerouted_vehicles else "normal"
                 road_str = libsumo.vehicle.getRoadID(vid)
                 rid_num: int | None = None
                 dir_code = ""
@@ -556,14 +801,14 @@ def _run_sumo_round(
                     dir_code = "f" if meta["direction"] == "fwd" else "b"
                     lane_idx = int(libsumo.vehicle.getLaneIndex(vid))
                     lane_id = libsumo.vehicle.getLaneID(vid)
-                    lane_len = max(1.0, float(libsumo.lane.getLength(lane_id)))
+                    if lane_id not in lane_lengths:
+                        lane_lengths[lane_id] = libsumo.lane.getLength(lane_id)
                     lane_pos = float(libsumo.vehicle.getLanePosition(vid))
-                    frac = max(0.0, min(1.0, lane_pos / lane_len))
-                # Convert SUMO (sx, sy, compass) -> A/B Street (x, -sy, angle - 90)
+                    frac = max(0.0, min(1.0, lane_pos / lane_lengths[lane_id]))
                 vehicles.append(
                     [
-                        round(float(sx), 2),
-                        round(float(-sy), 2),
+                        round(cx, 2),
+                        round(cy, 2),
                         round(float(angle - 90.0), 1),
                         round(float(speed), 2),
                         role,
@@ -571,16 +816,23 @@ def _run_sumo_round(
                         dir_code,
                         lane_idx,
                         round(frac, 4),
+                        vid,
+                        CLASS_CODES[libsumo.vehicle.getTypeID(vid)],
+                        int(speed < 0.4 or libsumo.vehicle.getAcceleration(vid) < -0.6),
                     ]
                 )
 
-            tls_cache: dict[str, str] = {}
+            states = {meta["tlsId"]: tls.getRedYellowGreenState(meta["tlsId"]) for meta in signal_meta}
             sig_chars = []
             for tls_id, link_idx in signal_link_map:
-                if tls_id not in tls_cache:
-                    tls_cache[tls_id] = libsumo.trafficlight.getRedYellowGreenState(tls_id)
-                st = tls_cache[tls_id]
-                sig_chars.append(st[link_idx] if link_idx < len(st) else "r")
+                state = states[tls_id]
+                sig_chars.append(state[link_idx] if link_idx < len(state) else "r")
+            countdowns = []
+            for meta in signal_meta:
+                tls_id = meta["tlsId"]
+                cycle = meta["cycleSeconds"]
+                remaining = round(max(0.0, tls.getNextSwitch(tls_id) - t_sec), 1)
+                countdowns.append([meta["intersectionId"], tls.getPhase(tls_id), remaining, cycle])
 
             road_queues = []
             for rid, eids in all_road_edges.items():
@@ -593,17 +845,27 @@ def _run_sumo_round(
                 "v": vehicles,
                 "s": "".join(sig_chars),
                 "q": road_queues,
+                "tls": countdowns,
             }
 
         samples.append(capture_sample(0))
         frames.append(capture_frame(0))
 
-        for step in range(1, duration + 1):
+        for tick in range(1, duration * substeps + 1):
+            step = tick * step_length
+            exit_vehicles = (backpressure.before_step(step - step_length, libsumo, step_length)
+                             if backpressure.windows else None)
+            if closure_lane:
+                t = step - step_length
+                if t == closure["startSec"]:
+                    libsumo.lane.setDisallowed(closure_lane, ["passenger", "bus", "truck"])
+                elif t == closure["endSec"]:
+                    libsumo.lane.setDisallowed(closure_lane, [])
             if apply_strategy == "entrance_metering" and metering_edge_id:
                 occ = libsumo.edge.getLastStepOccupancy(metering_edge_id)
-                if occ >= 0.80:
+                if occ >= high_occ:
                     metering_protection = True
-                elif occ <= 0.60:
+                elif occ <= low_occ:
                     metering_protection = False
 
                 vids = list(libsumo.edge.getLastStepVehicleIDs(metering_edge_id))
@@ -614,35 +876,58 @@ def _run_sumo_round(
                 )
                 edge_len = libsumo.lane.getLength(f"{metering_edge_id}_0")
                 for pos, vid in vids_pos:
+                    if vid in admitted_vehicles or vid in backpressure.held:
+                        continue
                     if not metering_protection and pos > max(5.0, edge_len - 18.0):
                         if step - last_admit_t < metering_interval:
                             libsumo.vehicle.setSpeed(vid, 0.0)
                             metered_vehicles.add(vid)
                         else:
                             libsumo.vehicle.setSpeed(vid, -1.0)
-                            last_admit_t = float(step)
+                            last_admit_t = step
+                            admitted_vehicles.add(vid)
                     else:
                         libsumo.vehicle.setSpeed(vid, -1.0)
                 if not strategy_note:
-                    strategy_note = f"上游入口 {metering_edge_id} 实施 {metering_interval:.1f} 秒计量放行（含 80%/60% 占用保护）"
+                    strategy_note = f"上游入口 {metering_edge_id} 实施 {metering_interval:.1f} 秒计量放行（含 {high_occ:.0%}/{low_occ:.0%} 占用保护）"
 
             libsumo.simulationStep()
+            if exit_vehicles is not None:
+                backpressure.after_step(exit_vehicles, libsumo)
+            departed_trips += libsumo.simulation.getDepartedNumber()
+            arrived_trips += libsumo.simulation.getArrivedNumber()
+            backlog_peak = max(backlog_peak, len(libsumo.simulation.getPendingVehicles()))
 
             # Track departures from monitored edges
-            for item in monitored_roads:
-                for eid in item["edgeIds"]:
-                    curr_set = set(libsumo.edge.getLastStepVehicleIDs(eid))
-                    left = prev_edge_vehicles[eid] - curr_set
-                    if left:
-                        passed_counts[eid] += len(left)
-                    prev_edge_vehicles[eid] = curr_set
+            for eid in monitored_edges:
+                curr_set = set(libsumo.edge.getLastStepVehicleIDs(eid))
+                passed_counts[eid] += len(prev_edge_vehicles[eid] - curr_set)
+                prev_edge_vehicles[eid] = curr_set
+                internal_waiting += libsumo.edge.getLastStepHaltingNumber(eid) * step_length
 
-            if step % sample_step == 0 or step == duration:
-                samples.append(capture_sample(step))
-            if step % frame_step == 0 or step == duration:
-                frames.append(capture_frame(step))
+            if tick % substeps == 0:
+                second = tick // substeps
+                if second % sample_step == 0 or second == duration:
+                    samples.append(capture_sample(second))
+                if second % frame_step == 0 or second == duration:
+                    frames.append(capture_frame(second))
 
-        return samples, frames, strategy_note
+        if closure_lane and closure["endSec"] == duration:
+            libsumo.lane.setDisallowed(closure_lane, [])
+        metrics = {
+            "plannedTrips": planned_trips,
+            "departedTrips": departed_trips,
+            "arrivedTrips": arrived_trips,
+            "insertionBacklogEnd": max(0, planned_trips - departed_trips),
+            "insertionBacklogPeak": backlog_peak,
+            "unfinishedTrips": max(0, planned_trips - arrived_trips),
+            "internalWaitingVehicleSeconds": internal_waiting,
+            "exitHeldVehicleSeconds": backpressure.held_vehicle_seconds,
+            "exitBlockedCount": backpressure.blocked_count,
+            "exitActualDepartures": backpressure.actual_departures,
+            "exitTotalQuota": backpressure.total_quota,
+        }
+        return samples, frames, strategy_note, signal_plan, signal_meta, metrics
     finally:
         libsumo.close()
 
@@ -682,20 +967,63 @@ def _summarize(samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def solve(payload: dict[str, Any]) -> dict[str, Any]:
     t0 = time.perf_counter()
     subnetwork = payload.get("subnetwork") or {}
-    duration = max(60, min(600, int(payload.get("durationSeconds") or 300)))
+    trace = trace_adapter.normalize_trace(payload.get("trace"))
+    scenario_id = str(payload.get("scenarioId") or "abstreet-chongqing")
+    project_root = Path(__file__).resolve().parents[2]
+    raw_params = payload.get("params")
+    if "params" not in payload and (stored := load_params_store(scenario_id, project_root)):
+        raw_params = dict(stored)
+        for group, keys in (("scope", ("durationSeconds", "seed")), ("demand", ("vehicleMix",)),
+                            ("mitigation", ("strategy",))):
+            values = stored.get(group)
+            if isinstance(values, dict):
+                raw_params[group] = {key: value for key, value in values.items()
+                                     if key not in keys or payload.get(key) is None}
+    params = normalize_params(raw_params, payload)
+    scope, mitigation = params["scope"], params["mitigation"]
+    duration, seed, requested_strategy = scope["durationSeconds"], scope["seed"], mitigation["strategy"]
     sample_step = max(5, min(30, int(payload.get("sampleStepSeconds") or 5)))
     frame_step = max(1, min(5, int(payload.get("frameStepSeconds") or 1)))
-    seed = int(payload.get("seed") or subnetwork.get("randomSeed") or 42)
-    requested_strategy = str(payload.get("strategy") or "auto")
+    exported_hops = max(1, min(3, int(subnetwork.get("hops") or 2)))
+    if scope["hops"] < exported_hops and all("hop" in node for node in subnetwork.get("nodes", [])):
+        nodes = [dict(node, boundary=node.get("boundary", False) or node["hop"] == scope["hops"])
+                 for node in subnetwork.get("nodes", []) if node["hop"] <= scope["hops"]]
+        node_ids = {int(node["id"]) for node in nodes}
+        roads = [road for road in subnetwork["roads"] if int(road["srcI"]) in node_ids and int(road["dstI"]) in node_ids]
+        if roads:
+            subnetwork = {**subnetwork, "nodes": nodes, "roads": roads,
+                          "subnetworkRoadIds": [road["id"] for road in roads]}
+        else:
+            scope["hops"] = exported_hops
+    else:
+        scope["hops"] = exported_hops
     start_time = float(subnetwork.get("simulationTime") or 28800.0)
     center_i = int(subnetwork["centerIntersectionId"])
     target_road_id = subnetwork.get("targetRoadId")
     target_road_id = int(target_road_id) if target_road_id is not None else None
 
+    signal_store = signals.load_signal_store(scenario_id, project_root)
+    overrides = payload.get("signalOverrides")
+    if isinstance(overrides, dict):
+        junctions = signal_store["junctions"]
+        for nid, override in overrides.items():
+            if isinstance(override, dict):
+                stored = junctions.get(str(nid))
+                junctions[str(nid)] = {**(stored if isinstance(stored, dict) else {}), **override}
+    auto_guess = payload.get("autoGuessSignals")
+    if not isinstance(auto_guess, bool):
+        auto_guess = signal_store["autoGuessEnabled"]
+
     with tempfile.TemporaryDirectory(prefix="traffic-pi-sumo-") as tmp:
         workdir = Path(tmp)
-        net_path, edge_meta = _build_local_network(subnetwork, workdir)
+        resolved_signals = signals.resolve_junction_signal_types(subnetwork, signal_store, auto_guess)
+        net_path, edge_meta = _build_local_network(subnetwork, workdir, resolved_signals)
         net = sumolib.net.readNet(str(net_path), withPrograms=True)
+        tll_path, applied_signals = signals.validate_and_compile_tll_xml(net, edge_meta, resolved_signals, workdir)
+        if tll_path:
+            sumolib.net.readNet(str(tll_path), net=net, withPrograms=True)
+        signal_configs = signals.extract_junction_signal_configs(net, edge_meta, resolved_signals, subnetwork)
+        signal_offsets = {config["tlsId"]: config["offsetSec"] for config in signal_configs}
 
         center_node_id = f"n_{center_i}"
         tls_ids = {tls.getID() for tls in net.getTrafficLights()}
@@ -730,8 +1058,17 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
                 target_edge_id = incoming[0]
                 target_road_id = edge_meta[target_edge_id]["roadId"]
 
-        routes = _find_routes(net, edge_meta, center_node_id, target_edge_id)
-        rou_path, planned_trips = _write_routes(routes, edge_meta, target_edge_id, duration, workdir)
+        boundary_nodes = {int(node["id"]) for node in subnetwork.get("nodes", []) if node.get("boundary")}
+        entry_edges = None
+        if trace_adapter.uses_trace_demand(trace):
+            entry_edges = {eid for eid, meta in edge_meta.items() if meta["fromI"] in boundary_nodes and net.hasEdge(eid)}
+            if not entry_edges:
+                entry_edges = {eid for eid, meta in edge_meta.items() if meta["toI"] == center_i}
+            entry_edges.update(row["edgeId"] for b in trace["bins"] for row in b["entries"])
+        routes = _find_routes(net, edge_meta, center_node_id, target_edge_id, entry_edges)
+        strict_trace_only = payload.get("strictTraceOnly") is True or (trace and trace.get("strictTraceOnly") is True)
+        rou_path, planned_trips, entry_roads, covered_entries = _write_routes(
+            routes, edge_meta, target_edge_id, duration, workdir, seed, params, boundary_nodes, trace, strict_trace_only)
         signal_bars, signal_link_map = _extract_signal_bars(net)
 
         # Pick upstream entry edge for metering strategy
@@ -749,7 +1086,9 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
                 metering_edge_id = target_edge_id
 
         # Decide active strategy
-        if requested_strategy == "signal_timing" and center_tls_id:
+        if requested_strategy in ("reroute", "incident_closure"):
+            active_strategy = requested_strategy
+        elif requested_strategy == "signal_timing" and center_tls_id:
             active_strategy = "signal_timing"
         elif requested_strategy == "entrance_metering" and metering_edge_id:
             active_strategy = "entrance_metering"
@@ -798,7 +1137,23 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
             key=lambda item: (item["roadId"] != target_road_id, item["roadId"]),
         )
 
-        baseline_samples, baseline_frames, _ = _run_sumo_round(
+        candidate_rou_path, rerouted_vehicles, eligible_trips = rou_path, set(), 0
+        if active_strategy == "reroute":
+            candidate_rou_path, rerouted_vehicles, eligible_trips = _reroute_trips(
+                net, rou_path, target_edge_id, mitigation["rerouteRatio"], seed)
+        closure = mitigation["closure"]
+        closure_lane = None
+        if closure["enabled"] or active_strategy == "incident_closure":
+            closure_edge = target_edge_id if closure["roadId"] is None else max(
+                (eid for eid, meta in edge_meta.items() if meta["roadId"] == closure["roadId"] and net.hasEdge(eid)),
+                key=lambda eid: (eid == target_edge_id, edge_meta[eid]["toI"] == center_i, edge_meta[eid]["queue"]),
+                default=None)
+            if closure_edge:
+                lanes = net.getEdge(closure_edge).getLanes()
+                closure_lane = lanes[min(closure["laneIndex"], len(lanes) - 1)].getID()
+
+        baseline_backpressure = trace_adapter.ExitBackpressureController(trace, net, duration)
+        baseline_samples, baseline_frames, _, baseline_signal_plan, signal_meta, baseline_metrics = _run_sumo_round(
             net_path=net_path,
             rou_path=rou_path,
             edge_meta=edge_meta,
@@ -813,11 +1168,18 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
             center_tls_id=center_tls_id,
             target_edge_id=target_edge_id,
             metering_edge_id=metering_edge_id,
+            tll_path=tll_path,
+            applied_signals=applied_signals,
+            signal_offsets=signal_offsets,
+            params=params,
+            planned_trips=planned_trips,
+            backpressure=baseline_backpressure,
+            closure_lane=closure_lane if active_strategy != "incident_closure" else None,
         )
 
-        candidate_samples, candidate_frames, strategy_note = _run_sumo_round(
+        candidate_samples, candidate_frames, strategy_note, candidate_signal_plan, _, candidate_metrics = _run_sumo_round(
             net_path=net_path,
-            rou_path=rou_path,
+            rou_path=candidate_rou_path,
             edge_meta=edge_meta,
             monitored_roads=monitored_roads,
             signal_link_map=signal_link_map,
@@ -830,32 +1192,81 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
             center_tls_id=center_tls_id,
             target_edge_id=target_edge_id,
             metering_edge_id=metering_edge_id,
+            tll_path=tll_path,
+            applied_signals=applied_signals,
+            signal_offsets=signal_offsets,
+            params=params,
+            planned_trips=planned_trips,
+            backpressure=trace_adapter.ExitBackpressureController(trace, net, duration),
+            rerouted_vehicles=rerouted_vehicles,
+            closure_lane=closure_lane,
         )
 
         baseline_summary = _summarize(baseline_samples)
         candidate_summary = _summarize(candidate_samples)
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
-        strategy_title = (
-            "SUMO 2跳局部信号优化（+8s目标绿灯）"
-            if active_strategy == "signal_timing"
-            else "SUMO 2跳局部入口控流（2.8s计量）"
-        )
+        hops = scope["hops"]
+        quality = trace["quality"] if trace else {}
+        coupling = {
+            "traceMode": quality.get("mode", "snapshot_fallback"),
+            "traceSource": trace["source"] if trace else "snapshot",
+            "historySufficient": quality.get("historySufficient", False),
+            "binCount": quality.get("binCount", 0),
+            "spanSeconds": float(quality.get("spanSeconds", 0)),
+            "tiled": trace_adapter.uses_trace_demand(trace) and trace["source"] == "abstreet"
+            and duration > trace["bins"][-1]["tEnd"],
+            "coveredEntryEdges": sorted(covered_entries),
+            "constrainedExitEdges": sorted(baseline_backpressure.lengths),
+            "internalBalanceFallbackEdges": quality.get("internalBalanceFallbackEdges", 0),
+            "warnings": quality.get("warnings", ["Invalid SubnetworkTrace v1; using snapshot demand."]
+                                    if payload.get("trace") is not None else []),
+            "baselineMetrics": baseline_metrics,
+            "candidateMetrics": candidate_metrics,
+            "fidelity": trace_adapter.evaluate_baseline_fidelity(trace, baseline_metrics, baseline_summary, subnetwork, hops),
+        }
+        title_prefix = f"SUMO {hops}跳局部"
+        if active_strategy == "signal_timing":
+            if applied_signals.get(center_tls_id, {}).get("programId") == "pi_actuated":
+                strategy_title = title_prefix + "感应信号控制"
+            else:
+                strategy_title = title_prefix + "信号优化"
+                if strategy_note and candidate_signal_plan and baseline_signal_plan:
+                    gain = sum(max(0, after["durationSeconds"] - before["durationSeconds"])
+                               for before, after in zip(baseline_signal_plan["stages"], candidate_signal_plan["stages"]))
+                    strategy_title += f"（+{gain:g}s目标绿灯）"
+        elif active_strategy == "entrance_metering":
+            strategy_title = title_prefix + f"入口控流（{mitigation['meteringIntervalSec']:g}s计量）"
+        elif active_strategy == "reroute":
+            strategy_title = title_prefix + "绕行分流"
+            strategy_note = f"已为 {len(rerouted_vehicles)}/{eligible_trips} 辆可绕行车辆安排避开目标路段的路线。"
+        else:
+            strategy_title = title_prefix + "事故封道推演"
+            if not closure_lane:
+                strategy_note = "未在局部子网中找到可封闭的目标车道。"
+        if closure_lane:
+            note = f"车道 {closure_lane} 在 {closure['startSec']}–{closure['endSec']} 秒封闭。"
+            strategy_note = f"{strategy_note} {note}" if strategy_note else note
         selected_candidate = {
             "id": f"local-sumo-{active_strategy}",
             "title": strategy_title,
             "kind": active_strategy,
             "intersectionId": center_i,
-            "durations": [],
+            "durations": (
+                [stage["durationSeconds"] for stage in candidate_signal_plan["stages"]]
+                if active_strategy == "signal_timing" and candidate_signal_plan else []
+            ),
             "reason": strategy_note or strategy_title,
-            "impact": "基于 A/B Street 导出的 2 跳局部路网在 libsumo 中完成同起点双轮验证；边界之外路网未仿真。",
+            "impact": f"基于 A/B Street 导出的 {hops} 跳局部路网在 libsumo 中完成同起点双轮验证；边界之外路网未仿真。",
         }
 
         return {
             "ok": True,
             "engine": "sumo-libsumo",
             "elapsedMs": elapsed_ms,
-            "hops": int(subnetwork.get("hops") or 2),
+            "hops": hops,
+            "appliedParams": params,
+            "entryRoads": entry_roads,
             "centerIntersectionId": center_i,
             "targetRoadId": target_road_id,
             "targetRoadName": subnetwork.get("targetRoadName") or f"道路 {target_road_id}",
@@ -863,9 +1274,8 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
             "strategy": active_strategy,
             "strategyTitle": strategy_title,
             "strategyDescription": strategy_note or strategy_title,
-            "availableStrategies": (
-                ["signal_timing", "entrance_metering"] if center_tls_id else ["entrance_metering"]
-            ),
+            "availableStrategies": (["signal_timing"] if center_tls_id else [])
+            + ["entrance_metering", "reroute", "incident_closure"],
             "subnetworkStats": {
                 "nodeCount": len(subnetwork.get("nodes") or []),
                 "roadCount": len(subnetwork.get("roads") or []),
@@ -874,6 +1284,14 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
                 "plannedTrips": planned_trips,
             },
             "signalBars": [[b["x1"], b["y1"], b["x2"], b["y2"]] for b in signal_bars],
+            "signalMeta": signal_meta,
+            "signalConfigs": signal_configs,
+            "autoGuessSignals": auto_guess,
+            "guessedSignalCount": sum(c["enabled"] and c["source"] == "auto_guessed" for c in signal_configs),
+            "signalPlan": baseline_signal_plan,
+            "candidateSignalPlan": candidate_signal_plan,
+            "abstreetLiveReady": True,
+            "coupling": coupling,
             "comparison": {
                 "baseline": baseline_summary,
                 "candidate": candidate_summary,
@@ -882,7 +1300,7 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
                 "startTime": start_time,
                 "duration": duration,
                 "selected": selected_candidate,
-                "message": f"SUMO 2跳局部子网已完成双轮 {duration} 秒验证（计算耗时 {(elapsed_ms / 1000.0):.2f} 秒）。",
+                "message": f"SUMO {hops}跳局部子网已完成双轮 {duration} 秒验证（计算耗时 {(elapsed_ms / 1000.0):.2f} 秒）。",
             },
             "playback": {
                 "durationSeconds": duration,

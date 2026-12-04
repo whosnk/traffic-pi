@@ -1,0 +1,327 @@
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import math
+import tempfile
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
+from zlib import crc32
+
+import sumolib
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = ROOT / '.traffic-pi' / 'cache'
+SCENARIOS = ROOT / 'integrations' / 'simtrend' / 'simtrend_scenarios'
+CHONGQING_AREA = ROOT / 'third-party' / 'abstreet' / 'chongqing' / 'yuzhong_core.geojson'
+
+
+def fingerprint(data):
+    return hashlib.sha256(data).hexdigest()[:24]
+
+
+def bounds_of(points):
+    x, y = zip(*points)
+    return [min(x), min(y), max(x), max(y)]
+
+
+def bounds_center(bounds):
+    west, south, east, north = bounds
+    return [(west + east) / 2, (south + north) / 2]
+
+
+class GeoProjector:
+    def __init__(self, net, map_config=None, subnetwork=None):
+        if subnetwork is not None:
+            self.convert = self._abstreet(subnetwork)
+        elif (map_config or {}).get('coordinate_system') == 'sumo_xy':
+            lon = map_config['origin_longitude']
+            lat = map_config['origin_latitude']
+            scale = map_config['meters_per_degree']
+            dx, dy = net.getLocationOffset()
+            self.convert = lambda x, y: (lon + (x - dx) / scale, lat + (y - dy) / scale)
+        else:
+            try:
+                net.getGeoProj()
+            except RuntimeError as exc:
+                raise RuntimeError('Projected SUMO networks require pyproj in the SUMO Python environment') from exc
+            self.convert = net.convertXY2LonLat
+
+    @staticmethod
+    def _abstreet(subnetwork):
+        points = [(n['x'], n['y']) for n in subnetwork['nodes']]
+        points.extend(p[:2] for r in subnetwork['roads'] for p in r.get('centerPoints', []))
+        local = subnetwork.get('bounds') or bounds_of(points)
+        x0, y0 = bounds_center(local)
+        width, height = float(local[2] - local[0]), float(local[3] - local[1])
+        gps = subnetwork.get('gpsBounds')
+        if gps is not None:
+            west, south, east, north = gps
+            if not (-180 <= west < east <= 180 and -90 < south < north < 90):
+                raise ValueError('gpsBounds must be [west, south, east, north]')
+        else:
+            area = json.loads(CHONGQING_AREA.read_text(encoding='utf-8'))
+            west, south, east, north = bounds_of(area['features'][0]['geometry']['coordinates'][0])
+        lon, lat = bounds_center([west, south, east, north])
+        dy = 1 / 111_320
+        dx = dy / math.cos(math.radians(lat))
+        if gps is not None:
+            dx = (east - west) / width if width > 0 else dx
+            dy = (north - south) / height if height > 0 else dy
+        else:
+            # Local exports have no city-wide XY origin. Center them without stretching the road grid.
+            scale = min(1, (east - west) / max(width * dx, 1e-12), (north - south) / max(height * dy, 1e-12))
+            dx, dy = dx * scale, dy * scale
+        # netconvert uses the same Y reflection as the legacy A/B Street adapter.
+        return lambda x, y: (lon + (x - x0) * dx, lat + (y + y0) * dy)
+
+    def __call__(self, x, y):
+        lon, lat = self.convert(x, y)
+        return [round(lon, 6), round(lat, 6)]
+
+    def shape(self, coords):
+        return [self(x, y) for x, y in coords]
+
+
+def stable_ids(strings):
+    ids, used = {}, set()
+    for text in sorted(strings):
+        number = crc32(text.encode('utf-8')) & 0x7fffffff
+        while number in used:
+            number = (number + 1) & 0x7fffffff
+        ids[text] = number
+        used.add(number)
+    return ids
+
+
+def scenario_file(scenario_id):
+    if scenario_id not in ('nanjing_south_ride_hailing', 'four_intersections'):
+        raise ValueError(f'Unsupported SUMO scenario: {scenario_id}')
+    return SCENARIOS / scenario_id / 'scenario.json'
+
+
+@lru_cache(maxsize=4)
+def _read_scenario(path, config_stamp, net_stamp):
+    config = json.loads(path.read_text(encoding='utf-8'))
+    net_path = path.parent / config['map']['net_file']
+    net = sumolib.net.readNet(str(net_path))
+    return config, net_path, net, GeoProjector(net, config['map']), fingerprint(net_path.read_bytes())
+
+
+def read_scenario(scenario_id):
+    path = scenario_file(scenario_id)
+    config = json.loads(path.read_text(encoding='utf-8'))
+    net_path = path.parent / config['map']['net_file']
+    return _read_scenario(path, path.stat().st_mtime_ns, net_path.stat().st_mtime_ns)
+
+
+def road_edges(net):
+    return [e for e in net.getEdges() if not e.isSpecial()]
+
+
+def signalized(node):
+    return node.getType().startswith('traffic_light')
+
+
+def nearest_node(nodes, projector, center):
+    lon, lat = center
+    scale = math.cos(math.radians(lat))
+    coords = [(projector(*node.getCoord()), node) for node in nodes]
+    return min(coords, key=lambda item: (((item[0][0] - lon) * scale) ** 2 + (item[0][1] - lat) ** 2, item[1].getID()))[1]
+
+
+def default_center(net, projector, center):
+    nodes = [n for n in net.getNodes() if n.getIncoming() and n.getOutgoing()]
+    controlled = {lane.getEdge().getToNode() for tls in net.getTrafficLights() for lane, _, _ in tls.getConnections()}
+    return nearest_node([n for n in nodes if n in controlled] or nodes, projector, center)
+
+
+def _feature(geometry, coords, **props):
+    return {'type': 'Feature', 'properties': props, 'geometry': {'type': geometry, 'coordinates': coords}}
+
+
+def _collection(features):
+    return {'type': 'FeatureCollection', 'features': features}
+
+
+def _building_features(osm):
+    nodes = {n.get('id'): [float(n.get('lon')), float(n.get('lat'))] for n in osm.findall('node')}
+    buildings = []
+    for way in osm.findall('way'):
+        tags = {tag.get('k'): tag.get('v') for tag in way.findall('tag')}
+        refs = [nd.get('ref') for nd in way.findall('nd')]
+        if tags.get('building') in (None, 'no') or len(refs) < 4 or refs[0] != refs[-1] or not all(ref in nodes for ref in refs):
+            continue
+        ring = [nodes[ref] for ref in refs]
+        lon, lat = ring[0]
+        area = sum((x1 - lon) * (y2 - lat) - (x2 - lon) * (y1 - lat)
+                   for (x1, y1), (x2, y2) in zip(ring, ring[1:]))
+        if not area:
+            continue
+        bid = way.get('id')
+        height = 12 + crc32(bid.encode()) % 37
+        for tag, multiplier in (('height', 1), ('building:levels', 3.5)):
+            try:
+                value = float(tags.get(tag, '').strip().removesuffix('m')) * multiplier
+            except ValueError:
+                continue
+            if math.isfinite(value) and value > 0:
+                height = value
+                break
+        buildings.append((abs(area), _feature('Polygon', [ring if area > 0 else ring[::-1]], id=bid, height=height)))
+    return buildings
+
+
+def _nanjing_buildings(scenario_dir):
+    raw = scenario_dir / 'raw'
+    source = (raw / 'nanjing_south.osm.xml').read_bytes()
+    supplement = raw / 'nanjing_south_buildings.osm.xml.gz'
+    extra = supplement.read_bytes() if supplement.exists() else b''
+    key = fingerprint(b'buildings-v1\0' + source + extra)
+    path = CACHE / 'macro' / f'{key}.json'
+    if path.exists():
+        return json.loads(path.read_text(encoding='utf-8'))
+    buildings = {f['properties']['id']: (a, f) for a, f in _building_features(ET.fromstring(gzip.decompress(extra)))} if extra else {}
+    buildings.update({f['properties']['id']: (a, f) for a, f in _building_features(ET.fromstring(source))})
+    result = _collection([f for _, f in sorted(buildings.values(), key=lambda b: -b[0])[:900]])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode='w', encoding='utf-8') as out:
+        json.dump(result, out, separators=(',', ':'))
+    try:
+        Path(out.name).replace(path)
+    finally:
+        Path(out.name).unlink(missing_ok=True)
+    return result
+
+
+def _synthetic_buildings(net, projector):
+    buildings = []
+    for node in (n for n in net.getNodes() if signalized(n)):
+        x, y = node.getCoord()
+        for i, (dx, dy) in enumerate(((33, 33), (-84, 33), (-84, -84), (33, -84))):
+            x1, y1 = x + dx, y + dy
+            ring = [(x1, y1), (x1 + 51, y1), (x1 + 51, y1 + 51), (x1, y1 + 51), (x1, y1)]
+            bid = f'{node.getID()}-{i}'
+            buildings.append(_feature('Polygon', [projector.shape(ring)], id=bid, height=16 + crc32(bid.encode()) % 21))
+    return _collection(buildings)
+
+
+def load_macro_network(scenario_id: str) -> dict:
+    config, net_path, net, projector, key = read_scenario(scenario_id)
+    map_config = config['map']
+    synthetic = map_config.get('coordinate_system') == 'sumo_xy'
+    center = map_config['center'][::-1]
+    edges = road_edges(net)
+    ids = stable_ids(e.getID() for e in edges)
+    pairs = {(e.getFromNode().getID(), e.getToNode().getID()) for e in edges}
+    roads = []
+    for edge in edges:
+        eid = edge.getID()
+        src, dst = edge.getFromNode().getID(), edge.getToNode().getID()
+        roads.append(_feature('LineString', projector.shape(edge.getShape(includeJunctions=True)), edgeId=eid,
+                              roadId=ids[eid], name=edge.getName() or eid, lanes=edge.getLaneNumber(),
+                              speedLimitMps=edge.getSpeed(), oneWay=(dst, src) not in pairs,
+                              roadType=edge.getType(), lengthMeters=edge.getLength(), fromJunction=src,
+                              toJunction=dst, congestion=0))
+    names = {n['id']: n['name'] for n in config.get('intersections', [])}
+    junctions = []
+    for node in net.getNodes():
+        nid = node.getID()
+        lon, lat = projector(*node.getCoord())
+        neighbors = {e.getFromNode() for e in node.getIncoming()} | {e.getToNode() for e in node.getOutgoing()}
+        junctions.append(dict(id=nid, lon=lon, lat=lat, signalized=signalized(node), degree=len(neighbors), name=names.get(nid, nid)))
+    return dict(ok=True, scenarioId=scenario_id, scenarioName=config['name'], description=config['description'],
+                networkFingerprint=key, crs='WGS84', synthetic=synthetic, center=center, zoom=map_config['zoom'],
+                bounds=bounds_of(p for road in roads for p in road['geometry']['coordinates']),
+                defaultCenterJunctionId=default_center(net, projector, center).getID(), roads=_collection(roads),
+                junctions=junctions, buildings=_synthetic_buildings(net, projector) if synthetic else _nanjing_buildings(net_path.parents[1]))
+
+
+def _signal_links(net):
+    links = defaultdict(list)
+    for tls in net.getTrafficLights():
+        for incoming, outgoing, index in tls.getConnections():
+            links[tls.getID()].append((incoming, outgoing, index))
+    for edge in road_edges(net):
+        for lane in edge.getLanes():
+            for connection in lane.getOutgoing():
+                second = connection.getTLLinkIndex2()
+                if second >= 0:
+                    links[connection.getTLSID()].append((lane, connection.getToLane(), second))
+    return links
+
+
+def extract_micro_geometry(net, projector, edge_id_to_road_id) -> dict:
+    edges = road_edges(net)
+    lanes, arcs, junctions, stops = [], {}, [], {}
+    points = []
+    for edge in edges:
+        eid = edge.getID()
+        for lane in edge.getLanes():
+            coords = projector.shape(lane.getShape())
+            points.extend(coords)
+            arrows = set()
+            for connection in lane.getOutgoing():
+                direction = connection.getDirection()
+                if direction in ('s', 'l', 'r', 'L', 'R', 't'):
+                    arrows.add(direction)
+                via_id = connection.getViaLaneID()
+                while via_id and via_id not in arcs:
+                    via = net.getLane(via_id)
+                    arc_coords = projector.shape(via.getShape())
+                    points.extend(arc_coords)
+                    arcs[via_id] = dict(viaLaneId=via_id, fromLane=lane.getID(), toLane=connection.getToLane().getID(),
+                                        dir=direction, coords=arc_coords)
+                    via_id = next((c.getViaLaneID() for c in via.getOutgoing() if c.getToLane() == connection.getToLane()), '')
+            lanes.append(dict(id=lane.getID(), edgeId=eid, roadId=edge_id_to_road_id[eid], index=lane.getIndex(),
+                              width=lane.getWidth(), length=lane.getLength(), speedLimitMps=lane.getSpeed(),
+                              arrows=sorted(arrows), coords=coords))
+    for node in net.getNodes():
+        if node.getID().startswith(':'):
+            continue
+        ring = projector.shape(node.getShape())
+        if len(set(map(tuple, ring))) < 3:
+            continue
+        if ring[-1] != ring[0]:
+            ring.append(ring[0])
+        lon, lat = projector(*node.getCoord())
+        points.extend(ring)
+        junctions.append(dict(id=node.getID(), signalized=signalized(node), lon=lon, lat=lat, ring=ring))
+    for tls_id, links in _signal_links(net).items():
+        for lane, _, index in links:
+            key = (tls_id, index, lane.getID())
+            if key in stops or index < 0:
+                continue
+            shape = lane.getShape()
+            x, y = shape[-1]
+            start = next((p for p in reversed(shape[:-1]) if p != (x, y)), None)
+            if start is None:
+                continue
+            dx, dy = x - start[0], y - start[1]
+            half = lane.getWidth() * 0.425 / math.hypot(dx, dy)
+            p1, p2 = projector(x - half * dy, y + half * dx), projector(x + half * dy, y - half * dx)
+            points.extend((p1, p2))
+            stops[key] = dict(laneId=lane.getID(), tlsId=tls_id, linkIndex=index, p1=p1, p2=p2)
+    bounds = bounds_of(points)
+    return dict(subnetworkEdgeIds=[e.getID() for e in edges], bounds=bounds, center=bounds_center(bounds),
+                junctionPolygons=junctions, lanes=lanes, turnArcs=list(arcs.values()), stopLines=[stops[k] for k in sorted(stops)])
+
+
+def extract_signals_meta(net) -> list[dict]:
+    signals = []
+    links = _signal_links(net)
+    for tls in net.getTrafficLights():
+        tls_id = tls.getID()
+        for program_id, program in tls.getPrograms().items():
+            phases = []
+            for index, phase in enumerate(program.getPhases()):
+                movements = sorted({f'{a.getEdge().getID()}->{b.getEdge().getID()}' for a, b, i in links[tls_id]
+                                    if 0 <= i < len(phase.state) and phase.state[i] in 'Gg'})
+                phases.append(dict(index=index, durationSec=phase.duration, minDurSec=phase.minDur if phase.minDur >= 0 else phase.duration,
+                                   maxDurSec=phase.maxDur if phase.maxDur >= 0 else phase.duration, state=phase.state, movements=movements))
+            signals.append(dict(tlsId=tls_id, enabled=program_id != 'off', mode='fixed' if program.getType() == 'static' else 'actuated',
+                                programId=program_id, offsetSec=program.getOffset(), cycleSec=sum(p['durationSec'] for p in phases), phases=phases))
+    return signals

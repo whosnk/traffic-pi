@@ -1,6 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import type {
+  SumoJunctionSignalOverride,
+  SumoSignalConfigItem,
+} from "@/lib/sumo-signals";
+import { SignalEditorPanel } from "./SignalEditorPanel";
 
 const ORIGIN_COLORS = ["#2aa796", "#4b8ce8", "#e59a38", "#9c6ade", "#df6072", "#59b5c4"];
 
@@ -40,6 +45,12 @@ export function SimulationObjectPanel({
   onSelect,
   onLocalSumo,
   localSumoBusy = false,
+  signalOverride = null,
+  solvedSignalConfig = null,
+  autoGuessSignals = true,
+  liveSignalCountdown = null,
+  onSaveSignal,
+  onResetSignal,
 }: {
   object: SelectedSimulationObject;
   request: (
@@ -53,11 +64,19 @@ export function SimulationObjectPanel({
     roadId?: number;
     intersectionId?: number;
     strategy?: "auto" | "signal_timing" | "entrance_metering";
+    hops?: 1 | 2 | 3;
   }) => void;
   localSumoBusy?: boolean;
+  signalOverride?: SumoJunctionSignalOverride | null;
+  solvedSignalConfig?: SumoSignalConfigItem | null;
+  autoGuessSignals?: boolean;
+  liveSignalCountdown?: { phaseIdx: number; remainingSec: number } | null;
+  onSaveSignal?: (override: SumoJunctionSignalOverride) => Promise<void>;
+  onResetSignal?: (intersectionId: number) => Promise<void>;
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [windowSeconds, setWindowSeconds] = useState<number | null>(300);
+  const [sumoHops, setSumoHops] = useState<1 | 2 | 3>(2);
   const [layer, setLayer] = useState(false);
   const [origins, setOrigins] = useState<Origins | null>(null);
   const [error, setError] = useState("");
@@ -134,10 +153,20 @@ export function SimulationObjectPanel({
       {onLocalSumo && (
         <div className="traffic-sumo-launch">
           <div>
-            <strong>⚡ SUMO 2跳局部精仿</strong>
-            <small>导出当前上下游 2 跳子网，libsumo 秒级完成双轮对比并叠加回放</small>
+            <strong>⚡ SUMO {sumoHops}跳局部精仿</strong>
+            <small>导出当前上下游 {sumoHops} 跳子网，libsumo 秒级完成双轮对比并在 A/B Street 流畅叠加</small>
           </div>
           <div className="traffic-sumo-launch-actions">
+            <select
+              aria-label="选择局部跳数"
+              disabled={localSumoBusy}
+              value={sumoHops}
+              onChange={(e) => setSumoHops(Number(e.target.value) as 1 | 2 | 3)}
+            >
+              <option value={1}>1 跳核心</option>
+              <option value={2}>2 跳子网</option>
+              <option value={3}>3 跳扩展</option>
+            </select>
             <button
               type="button"
               className="traffic-sumo-launch-primary"
@@ -145,12 +174,12 @@ export function SimulationObjectPanel({
               onClick={() =>
                 onLocalSumo(
                   object.kind === "road"
-                    ? { roadId: object.id, strategy: "auto" }
-                    : { intersectionId: object.id, strategy: "auto" },
+                    ? { roadId: object.id, strategy: "auto", hops: sumoHops }
+                    : { intersectionId: object.id, strategy: "auto", hops: sumoHops },
                 )
               }
             >
-              {localSumoBusy ? "SUMO 求解中…" : "启动 2跳极速验证"}
+              {localSumoBusy ? "SUMO 求解中…" : `启动 ${sumoHops}跳极速验证`}
             </button>
             <button
               type="button"
@@ -158,8 +187,8 @@ export function SimulationObjectPanel({
               onClick={() =>
                 onLocalSumo(
                   object.kind === "road"
-                    ? { roadId: object.id, strategy: "entrance_metering" }
-                    : { intersectionId: object.id, strategy: "entrance_metering" },
+                    ? { roadId: object.id, strategy: "entrance_metering", hops: sumoHops }
+                    : { intersectionId: object.id, strategy: "entrance_metering", hops: sumoHops },
                 )
               }
             >
@@ -203,6 +232,22 @@ export function SimulationObjectPanel({
         </>
       ) : (
         <>
+          {onSaveSignal && onResetSignal && (
+            <SignalEditorPanel
+              intersectionId={object.id}
+              osmSignalized={Boolean(object.signalized)}
+              connectedRoads={object.roads ?? []}
+              savedOverride={signalOverride}
+              solvedConfig={solvedSignalConfig}
+              autoGuessEnabled={autoGuessSignals}
+              livePhaseIdx={liveSignalCountdown?.phaseIdx ?? null}
+              liveRemainingSec={liveSignalCountdown?.remainingSec ?? null}
+              busy={localSumoBusy}
+              onSave={onSaveSignal}
+              onReset={onResetSignal}
+            />
+          )}
+
           <h3>关联道路</h3>
           <div className="traffic-object-chips">
             {object.roads?.map((r) => (

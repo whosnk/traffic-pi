@@ -203,7 +203,10 @@ export function TrafficResultsPanel({
     };
   }, []);
 
-  const current = !!task && !task.preset && abstreetRuntime.matches(task);
+  const current =
+    !!task &&
+    !task.preset &&
+    (abstreetRuntime.matches(task) || Boolean(task.scenarioId?.startsWith("sumo-canvas:")));
   useEffect(() => {
     if (task?.panelOpen && !task.preset) setTab("current");
   }, [task?.id, task?.panelOpen, task?.preset]);
