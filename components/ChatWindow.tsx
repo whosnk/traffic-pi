@@ -65,6 +65,8 @@ interface Props {
   showMinimap?: boolean;
   initialPrompt?: string;
   onInitialPromptConsumed?: () => void;
+  prefillPrompt?: string;
+  onPrefillPromptConsumed?: () => void;
   /** Completion sound state + controls, owned by AppShell so tasks finishing in
    *  a non-active workspace can still ring. */
   soundEnabled?: boolean;
@@ -247,7 +249,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, defaultExpanded = fa
   );
 }
 
-export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, onBusyChange, simtrendContextEnabled = true, newSessionCwd, newSessionDraftKey, onAgentEnd, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onContextUsageChange, onOpenFile, onOpenSession, onAskInNewChat, quoteSelectionEnabled = false, showMinimap = true, initialPrompt, onInitialPromptConsumed, soundEnabled = true, onSoundToggle, playDoneSound = () => {}, unlockAudio, onGeoScene, onToolResult }: Props) {
+export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, onBusyChange, simtrendContextEnabled = true, newSessionCwd, newSessionDraftKey, onAgentEnd, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onContextUsageChange, onOpenFile, onOpenSession, onAskInNewChat, quoteSelectionEnabled = false, showMinimap = true, initialPrompt, onInitialPromptConsumed, prefillPrompt, onPrefillPromptConsumed, soundEnabled = true, onSoundToggle, playDoneSound = () => {}, unlockAudio, onGeoScene, onToolResult }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const completionNotificationsEnabled = session?.relation?.kind !== "subagent";
@@ -495,6 +497,15 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     onInitialPromptConsumed?.();
     void handleSend(initialPrompt);
   }, [initialPrompt, loading, error, handleSend, onInitialPromptConsumed]);
+
+  const lastPrefill = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!prefillPrompt) { lastPrefill.current = undefined; return; }
+    if (loading || error || !chatInputRef?.current || lastPrefill.current === prefillPrompt) return;
+    lastPrefill.current = prefillPrompt;
+    chatInputRef.current.restoreSubmission(prefillPrompt);
+    onPrefillPromptConsumed?.();
+  }, [prefillPrompt, loading, error, chatInputRef, onPrefillPromptConsumed]);
 
   useEffect(() => {
     if (

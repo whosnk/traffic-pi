@@ -18,6 +18,8 @@ type Props = {
   open: boolean;
   agentBusy: boolean;
   view: TrafficView;
+  requestedScenarioId?: string | null;
+  scenarioRequestNonce?: number;
   sessionId: string | null;
   contextKey: string;
   scene: GeoScene | null;
@@ -34,12 +36,12 @@ type Props = {
   resultCount: number;
 };
 
-export function TrafficWorkspace({ open, agentBusy, view: parentView, sessionId, contextKey, scene, unread, focusRequest, onViewResult, onClose, chatOpen, resultsOpen, onToggleChat, onToggleResults, historical, onLatest, resultCount }: Props) {
+export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedScenarioId, scenarioRequestNonce, sessionId, contextKey, scene, unread, focusRequest, onViewResult, onClose, chatOpen, resultsOpen, onToggleChat, onToggleResults, historical, onLatest, resultCount }: Props) {
   const [inspection, setInspection] = useState<(SumoTwinInspection & { sessionId: string | null }) | null>(null);
   const twin = parentView === "abstreet" && inspection?.sessionId === sessionId ? inspection : null;
   const view = twin ? "smart-canvas" : parentView;
   const [smartCanvasMounted, setSmartCanvasMounted] = useState(false);
-  useEffect(() => { setInspection(null); }, [parentView, sessionId]);
+  useEffect(() => { setInspection(null); }, [parentView, sessionId, scenarioRequestNonce]);
   const updateTwin = useCallback((twin: SumoTwinInspection | null) => {
     setInspection(current => current?.sessionId !== sessionId ? current : twin ? { ...twin, sessionId } : null);
   }, [sessionId]);
@@ -66,7 +68,7 @@ export function TrafficWorkspace({ open, agentBusy, view: parentView, sessionId,
         <GeoMapPanel key={sessionId ?? "new"} scene={scene} active={open && view === "gis"} focusRequest={focusRequest} />
       </div>
       <div id="traffic-simulation-view" className="traffic-workspace-pane" data-visible={view === "abstreet"} inert={!open || view !== "abstreet"} aria-hidden={!open || view !== "abstreet"}>
-        <AbstreetPanel agentBusy={agentBusy} open={open && view === "abstreet"} receiving={true} sessionId={sessionId} showMitigation={open && (view === "abstreet" || !!twin)} onInspectTwin={twin => setInspection({ ...twin, sessionId })} onTwinUpdate={updateTwin} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
+        <AbstreetPanel agentBusy={agentBusy} open={open && view === "abstreet"} receiving={true} sessionId={sessionId} requestedScenarioId={requestedScenarioId} scenarioRequestNonce={scenarioRequestNonce} showMitigation={open && (view === "abstreet" || !!twin)} onInspectTwin={twin => setInspection({ ...twin, sessionId })} onTwinUpdate={updateTwin} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
       </div>
       <div id="traffic-smart-canvas-view" className="traffic-workspace-pane" data-visible={view === "smart-canvas"} inert={!open || view !== "smart-canvas"} aria-hidden={!open || view !== "smart-canvas"}>
         {smartCanvasMounted && (

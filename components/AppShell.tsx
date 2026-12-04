@@ -11,6 +11,9 @@ import { scenarioSwitchReason } from "@/lib/traffic-scenarios";
 import { simtrendContextStore } from "@/lib/simtrend-context";
 import type { IncidentDraftResult } from "@/lib/simtrend-draft";
 import { TrafficWorkspace, type TrafficView } from "./TrafficWorkspace";
+import { TrafficPortal } from "./TrafficPortal";
+import { shouldStartOnPortal, type PortalTarget } from "@/lib/traffic-portal";
+import { useAbstreetRuntime } from "@/lib/abstreet-runtime";
 import { congestionStore, useCongestionTask } from "@/lib/congestion-store";
 import { isCongestionTool } from "@/lib/congestion";
 import type { CongestionResult } from "@/lib/congestion-executor";
@@ -95,7 +98,10 @@ export function AppShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [initialNavigation] = useState(() => getInitialNavigation(searchParams));
-  const { preference, toggleTheme } = useTheme();
+  const [portalOpen, setPortalOpen] = useState(() => shouldStartOnPortal(searchParams));
+  const portalOpenRef = useRef(portalOpen);
+  portalOpenRef.current = portalOpen;
+  const { preference, toggleTheme, setThemePreference } = useTheme();
   const themeLabelKey =
     preference === "light" ? "theme.light" : preference === "dark" ? "theme.dark" : "theme.auto";
   const { locale, setLocale, t: translate, supportedLocales } = useI18n();
@@ -189,6 +195,7 @@ export function AppShell() {
   const [trafficAgentBusy, setTrafficAgentBusy] = useState(false);
   const [trafficScenarioEngine, setTrafficScenarioEngine] = useState<"abstreet" | "sumo">("abstreet");
   const [trafficView, setTrafficView] = useState<TrafficView>("abstreet");
+  const [scenarioRequest, setScenarioRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [trafficSkillsOpen, setTrafficSkillsOpen] = useState(false);
   const closeTrafficSkills = useCallback(() => setTrafficSkillsOpen(false), []);
   const [trafficChatOpen, setTrafficChatOpen] = useState(true);
@@ -391,6 +398,8 @@ export function AppShell() {
   }, [reclampRightPanelWidth, reclampSidebarWidth, rightPanelOpen]);
   const chatInputRef = useRef<ChatInputHandle | null>(null);
   const [pendingQuotePrompt, setPendingQuotePrompt] = useState<{ sessionId: string; text: string } | null>(null);
+  const [portalPrefill, setPortalPrefill] = useState<{ text: string; scenarioId?: string } | null>(null);
+  const trafficRuntime = useAbstreetRuntime();
   const topBarRef = useRef<HTMLDivElement>(null);
   const mobileToolbarRef = useRef<HTMLDivElement>(null);
   const languageBtnRef = useRef<HTMLButtonElement>(null);
@@ -763,7 +772,7 @@ export function AppShell() {
         // the restored session's messages.
         setSelectedSession(s);
         setSessionKey((k) => k + 1);
-        if (new URLSearchParams(window.location.search).get("session") !== s.id) {
+        if (!portalOpenRef.current && new URLSearchParams(window.location.search).get("session") !== s.id) {
           router.replace(`?session=${encodeURIComponent(s.id)}`, { scroll: false });
         }
       })
@@ -1222,6 +1231,27 @@ export function AppShell() {
   }, [newSessionDraftKey]);
   const showChat = selectedSession !== null || effectiveNewSessionCwd !== null;
   const projectTrustCwd = selectedSession?.cwd ?? effectiveNewSessionCwd;
+  const portalDraft = !portalOpen && portalPrefill && (!portalPrefill.scenarioId || (
+    trafficView === "abstreet" && trafficRuntime.runId && trafficRuntime.scenarioId === portalPrefill.scenarioId
+  )) ? portalPrefill.text : undefined;
+  const enterPortalTarget = (target: PortalTarget) => {
+    if (!handleTrafficMode(target.view)) return;
+    setPortalOpen(false);
+    setTrafficChatOpen(target.openChat ?? true);
+    setTrafficResultsOpen(Boolean(target.openResults));
+    const scenarioId = target.scenarioId;
+    if (scenarioId) setScenarioRequest(current => ({ id: scenarioId, nonce: (current?.nonce ?? 0) + 1 }));
+    setPortalPrefill(target.prefillPrompt ? { text: target.prefillPrompt, scenarioId } : null);
+    if (target.prefillPrompt && !showChat) setSidebarOpen(true);
+  };
+
+  const openPortalSessions = (history: boolean) => {
+    setPortalOpen(false);
+    setPortalPrefill(null);
+    handleTrafficMode("conversation");
+    setTrafficChatOpen(true);
+    setSidebarOpen(history);
+  };
   // While restoring initial session from URL, don't show the placeholder
   const showPlaceholder = initialSessionRestored && !showChat;
 
@@ -2082,8 +2112,17 @@ export function AppShell() {
         }
       }
     `}</style>
-    <div className={trafficWorkspaceOpen ? "traffic-workspace-layout" : undefined} data-chat-open={trafficChatOpen} data-results-open={trafficResultsOpen} style={{
-      display: "flex",
+    {portalOpen && <TrafficPortal
+      canResumeSession={!!selectedSession}
+      light={preference === "light"}
+      onResumeSession={() => openPortalSessions(false)}
+      onOpenHistory={() => openPortalSessions(true)}
+      onToggleTheme={() => setThemePreference(preference === "light" ? "dark" : "light")}
+      onOpenSettings={() => setSettingsSection(getLastSettingsSection(projectTrustCwd))}
+      onEnterTarget={enterPortalTarget}
+    />}
+    <div inert={portalOpen} className={trafficWorkspaceOpen ? "traffic-workspace-layout" : undefined} data-chat-open={trafficChatOpen} data-results-open={trafficResultsOpen} style={{
+      display: portalOpen ? "none" : "flex",
       width: "100%",
       height: "var(--app-viewport-height, 100dvh)",
       paddingLeft: "env(safe-area-inset-left)",
@@ -2136,7 +2175,7 @@ export function AppShell() {
       )}
 
       <nav className="traffic-mode-navigation" aria-label="工作模式">
-        <span className="traffic-nav-brand">TP</span>
+        <button type="button" className="traffic-nav-brand" title="返回平台总览" aria-label="返回平台总览" onClick={() => { closeTrafficSkills(); setMobileToolbarMoreOpen(false); setPortalOpen(true); }}>TP</button>
         <button type="button" aria-controls="session-sidebar" aria-expanded={sidebarOpen} onClick={handleSidebarToggle}>会话</button>
         <button type="button" aria-expanded={trafficSkillsOpen} aria-controls="traffic-skills-panel" onClick={() => setTrafficSkillsOpen(current => !current)}>交通技能</button>
         <small>交通任务</small>
@@ -2600,6 +2639,8 @@ export function AppShell() {
               showMinimap={!trafficWorkspaceOpen}
               initialPrompt={pendingQuotePrompt?.sessionId === selectedSession?.id ? pendingQuotePrompt?.text : undefined}
               onInitialPromptConsumed={() => setPendingQuotePrompt(null)}
+              prefillPrompt={portalDraft}
+              onPrefillPromptConsumed={() => setPortalPrefill(null)}
               soundEnabled={soundEnabled}
               onSoundToggle={onSoundToggle}
               playDoneSound={playDoneSound}
@@ -2658,9 +2699,11 @@ export function AppShell() {
       </div>
 
       <TrafficWorkspace
-        open={trafficWorkspaceOpen}
+        open={trafficWorkspaceOpen && !portalOpen}
         agentBusy={trafficAgentBusy || !!selectedSession && runningSessionIds.has(selectedSession.id)}
         view={trafficView}
+        requestedScenarioId={scenarioRequest?.id}
+        scenarioRequestNonce={scenarioRequest?.nonce}
         sessionId={selectedSession?.id ?? null}
         contextKey={selectedSession?.id ?? newSessionDraftKey ?? "simtrend-workspace"}
         scene={selectedGeoResult ? selectedGeoResult.data as GeoScene : geoScene}

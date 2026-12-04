@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import styles from "./AbstreetPanel.module.css";
 import { controlCurrentSimulation } from "@/lib/simulation-control";
 import { congestionCategory } from "@/lib/congestion";
@@ -64,11 +64,11 @@ type ViewState = { width: number; height: number; moving: boolean; anchor?: { x:
 
 
 
-export function AbstreetPanel({ open, receiving, sessionId, onViewResults, onInspectTwin, onTwinUpdate, showMitigation = open, agentBusy = false }: { onInspectTwin?: (twin: SumoTwinInspection) => void; onTwinUpdate?: (twin: SumoTwinInspection | null) => void; showMitigation?: boolean; open: boolean; receiving: boolean; sessionId: string | null; onViewResults: () => void; agentBusy?: boolean }) {
+export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId, scenarioRequestNonce, onViewResults, onInspectTwin, onTwinUpdate, showMitigation = open, agentBusy = false }: { onInspectTwin?: (twin: SumoTwinInspection) => void; onTwinUpdate?: (twin: SumoTwinInspection | null) => void; showMitigation?: boolean; open: boolean; receiving: boolean; sessionId: string | null; requestedScenarioId?: string | null; scenarioRequestNonce?: number; onViewResults: () => void; agentBusy?: boolean }) {
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
   const runtime = useAbstreetRuntime();
-  const sceneConfig = abstreetScenarios.find(item => item.id === runtime.scenarioId) ?? abstreetScenarios[0];
+  const sceneConfig = abstreetScenarios.find(item => item.id === (!runtime.runId && requestedScenarioId ? requestedScenarioId : runtime.scenarioId)) ?? abstreetScenarios[0];
   const [fullInitialization,setFullInitialization]=useState(false);
   const simulationUrl = abstreetUrl(sceneConfig,false,fullInitialization);
   const [resourceRun, setResourceRun] = useState("");
@@ -1176,7 +1176,22 @@ export function AbstreetPanel({ open, receiving, sessionId, onViewResults, onIns
     if (reason) { setError(reason); return; }
     if (window.confirm("切换或重新加载场景后，当前场景进度将重置；对话与历史结果保留。是否继续？")) void loadScene(next).catch(error => setError(String(error)));
   };
-  useEffect(() => { if (started && !abstreetRuntime.get().runId) {const id=new URLSearchParams(window.location.search).get("scenario");abstreetRuntime.load(abstreetScenarios.find(s=>s.id===id)?.id??abstreetScenarios[0].id);} }, [started]);
+  const selectRequestedScene = useEffectEvent(selectScene);
+  const handledScenarioRequest = useRef<{ id: string; nonce?: number } | null>(null);
+  useEffect(() => {
+    if (!open || !started) return;
+    const requested = abstreetScenarios.find(item => item.id === requestedScenarioId);
+    const handled = handledScenarioRequest.current;
+    const latestRequest = requested && (!handled || handled.id !== requested.id || handled.nonce !== scenarioRequestNonce);
+    if (latestRequest) handledScenarioRequest.current = { id: requested.id, nonce: scenarioRequestNonce };
+    const current = abstreetRuntime.get();
+    if (!current.runId) {
+      const id = new URLSearchParams(window.location.search).get("scenario");
+      abstreetRuntime.load(requested?.id ?? abstreetScenarios.find(item => item.id === id)?.id ?? abstreetScenarios[0].id);
+    } else if (latestRequest && requested.id !== current.scenarioId) {
+      selectRequestedScene(requested);
+    }
+  }, [open, started, requestedScenarioId, scenarioRequestNonce]);
   useEffect(() => {
     if (!started || !runtime.runId) return;
     const controller = new AbortController();
