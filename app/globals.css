@@ -1628,3 +1628,6 @@ span.token.table {
     font-size: max(16px, var(--chat-content-font-size, 14px)) !important;
   }
 }
+
+.markdown-body a.sumo-replay-anchor { display: inline-block; margin-block: 2px; padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); text-decoration: none; }
+.markdown-body a.sumo-replay-anchor:is(:hover, :focus-visible) { text-decoration: underline; }

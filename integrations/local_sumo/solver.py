@@ -580,32 +580,8 @@ def _signal_plan(tls_id, logic, start_time, offset):
     }
 
 
-def _optimize_tls_logic(
-    tls_id: str,
-    target_edge_id: str | None,
-    mitigation: dict,
-) -> tuple[Any | None, str]:
-    logics = libsumo.trafficlight.getAllProgramLogics(tls_id)
-    if not logics:
-        return None, ""
-    program_id = libsumo.trafficlight.getProgram(tls_id)
-    base = next(logic for logic in logics if logic.programID == program_id)
-    if base.type != 0:
-        return None, "候选轮保留感应控制及已配置的绿灯时长范围。"
-    controlled = libsumo.trafficlight.getControlledLinks(tls_id)
-    target_indices: set[int] = set()
-    if target_edge_id:
-        for idx, links in enumerate(controlled):
-            for link in links:
-                if link and str(link[0]).startswith(target_edge_id + "_"):
-                    target_indices.add(idx)
-
-    phases = list(base.phases)
-    green_phases = [
-        i
-        for i, ph in enumerate(phases)
-        if ("G" in ph.state or "g" in ph.state) and "y" not in ph.state and "Y" not in ph.state
-    ]
+def _signal_timing_durations(phases, target_indices, mitigation):
+    green_phases = signals._green_indices(phases)
     if not green_phases:
         return None, ""
 
@@ -638,20 +614,53 @@ def _optimize_tls_logic(
     for ti in target_greens:
         durations[ti] += per_target
 
-    new_phases = [
-        libsumo.trafficlight.Phase(durations[i], ph.state, ph.minDur, ph.maxDur)
-        for i, ph in enumerate(phases)
-    ]
-    new_logic = libsumo.trafficlight.Logic(
-        base.programID,
-        base.type,
-        base.currentPhaseIndex,
-        new_phases,
-    )
     change = (f"总周期保持不变，供给相位不缩短至 {min_green:g} 秒以下"
               if mitigation["lockCycle"] else "总周期随之延长")
     desc = f"目标方向绿灯相位增加 {reclaimed:g} 秒（{change}）"
-    return new_logic, desc
+    return durations, desc
+
+
+def _optimize_tls_logic(
+    tls_id: str,
+    target_edge_id: str | None,
+    mitigation: dict,
+    candidate_signal_durations=None,
+) -> tuple[Any | None, str]:
+    tls = libsumo.trafficlight
+    logics = tls.getAllProgramLogics(tls_id)
+    if not logics:
+        return None, ""
+    program_id = tls.getProgram(tls_id)
+    base = next(logic for logic in logics if logic.programID == program_id)
+    phases = list(base.phases)
+    greens = signals._green_indices(phases)
+    explicit = (isinstance(candidate_signal_durations, list) and bool(candidate_signal_durations)
+                and len(candidate_signal_durations) in (len(phases), len(greens))
+                and all(type(value) in (int, float) and 0.001 <= value < 1e9
+                        for value in candidate_signal_durations))
+    if explicit:
+        durations = [float(ph.duration) for ph in phases]
+        indices = range(len(phases)) if len(candidate_signal_durations) == len(phases) else greens
+        for i, duration in zip(indices, candidate_signal_durations):
+            durations[i] = float(duration)
+        desc = f"按候选方案回放相位时长，总周期 {sum(durations):g} 秒。"
+        if base.type == 0 and durations == [ph.duration for ph in phases]:
+            return None, desc
+    elif base.type != 0:
+        return None, "候选轮保留感应控制及已配置的绿灯时长范围。"
+    else:
+        target_indices = {idx for idx, links in enumerate(tls.getControlledLinks(tls_id))
+                          if target_edge_id and any(link and str(link[0]).startswith(target_edge_id + "_")
+                                                    for link in links)}
+        durations, desc = _signal_timing_durations(phases, target_indices, mitigation)
+        if durations is None:
+            return None, desc
+
+    new_phases = [libsumo.trafficlight.Phase(duration, ph.state, ph.minDur, ph.maxDur)
+                  for duration, ph in zip(durations, phases)]
+    # SUMO keeps the original controller type when replacing a program under the same ID.
+    replay_program = base.programID if base.type == 0 else "pi_candidate_fixed"
+    return tls.Logic(replay_program, 0, base.currentPhaseIndex, new_phases), desc
 
 
 def _run_sumo_round(
@@ -674,14 +683,18 @@ def _run_sumo_round(
     signal_offsets: dict[str, float],
     params: dict,
     planned_trips: int,
-    backpressure: trace_adapter.ExitBackpressureController,
+    backpressure: trace_adapter.ExitBackpressureController | None,
     rerouted_vehicles=frozenset(),
     closure_lane: str | None = None,
+    record_frames: bool = True,
+    candidate_signal_durations=None,
 ):
     step_length = params["scope"]["stepLength"]
     mitigation = params["mitigation"]
     closure = mitigation["closure"]
     substeps = int(1 / step_length)
+    gated = backpressure is not None and bool(backpressure.windows)
+    held_vehicles = backpressure.held if gated else {}
     sumo_args = [
         "sumo",
         "-n",
@@ -695,7 +708,7 @@ def _run_sumo_round(
         "--no-warnings",
         "true",
         "--time-to-teleport",
-        str(max(300, duration + 60)) if backpressure.windows else "120",
+        str(max(300, duration + 60)) if gated else "120",
         "--step-length",
         str(step_length),
     ]
@@ -712,12 +725,17 @@ def _run_sumo_round(
             if tls.getProgram(tls_id) != program["programId"]:
                 tls.setProgram(tls_id, program["programId"])
         if apply_strategy == "signal_timing" and center_tls_id:
-            opt_logic, strategy_note = _optimize_tls_logic(center_tls_id, target_edge_id, mitigation)
+            opt_logic, strategy_note = _optimize_tls_logic(
+                center_tls_id, target_edge_id, mitigation, candidate_signal_durations)
             if opt_logic is not None:
                 phase = tls.getPhase(center_tls_id)
-                elapsed = tls.getPhaseDuration(center_tls_id) - tls.getNextSwitch(center_tls_id)
+                switch_program = opt_logic.programID != tls.getProgram(center_tls_id)
+                elapsed = (tls.getSpentDuration(center_tls_id) if switch_program
+                           else tls.getPhaseDuration(center_tls_id) - tls.getNextSwitch(center_tls_id))
                 opt_logic.currentPhaseIndex = phase
                 tls.setProgramLogic(center_tls_id, opt_logic)
+                if switch_program:
+                    tls.setProgram(center_tls_id, opt_logic.programID)
                 tls.setPhaseDuration(center_tls_id, max(1.0, opt_logic.phases[phase].duration - elapsed))
 
         signal_plan = None
@@ -750,8 +768,9 @@ def _run_sumo_round(
         high_occ, low_occ = mitigation["meteringHighOcc"], mitigation["meteringLowOcc"]
 
         all_road_edges: dict[int, list[str]] = defaultdict(list)
-        for eid, meta in edge_meta.items():
-            all_road_edges[meta["roadId"]].append(eid)
+        if record_frames:
+            for eid, meta in edge_meta.items():
+                all_road_edges[meta["roadId"]].append(eid)
 
         def capture_sample(t_sec: int) -> dict[str, Any]:
             approaches = []
@@ -849,12 +868,12 @@ def _run_sumo_round(
             }
 
         samples.append(capture_sample(0))
-        frames.append(capture_frame(0))
+        if record_frames:
+            frames.append(capture_frame(0))
 
         for tick in range(1, duration * substeps + 1):
             step = tick * step_length
-            exit_vehicles = (backpressure.before_step(step - step_length, libsumo, step_length)
-                             if backpressure.windows else None)
+            exit_vehicles = (backpressure.before_step(step - step_length, libsumo, step_length) if gated else None)
             if closure_lane:
                 t = step - step_length
                 if t == closure["startSec"]:
@@ -876,7 +895,7 @@ def _run_sumo_round(
                 )
                 edge_len = libsumo.lane.getLength(f"{metering_edge_id}_0")
                 for pos, vid in vids_pos:
-                    if vid in admitted_vehicles or vid in backpressure.held:
+                    if vid in admitted_vehicles or vid in held_vehicles:
                         continue
                     if not metering_protection and pos > max(5.0, edge_len - 18.0):
                         if step - last_admit_t < metering_interval:
@@ -909,7 +928,7 @@ def _run_sumo_round(
                 second = tick // substeps
                 if second % sample_step == 0 or second == duration:
                     samples.append(capture_sample(second))
-                if second % frame_step == 0 or second == duration:
+                if record_frames and (second % frame_step == 0 or second == duration):
                     frames.append(capture_frame(second))
 
         if closure_lane and closure["endSec"] == duration:
@@ -922,10 +941,10 @@ def _run_sumo_round(
             "insertionBacklogPeak": backlog_peak,
             "unfinishedTrips": max(0, planned_trips - arrived_trips),
             "internalWaitingVehicleSeconds": internal_waiting,
-            "exitHeldVehicleSeconds": backpressure.held_vehicle_seconds,
-            "exitBlockedCount": backpressure.blocked_count,
-            "exitActualDepartures": backpressure.actual_departures,
-            "exitTotalQuota": backpressure.total_quota,
+            "exitHeldVehicleSeconds": backpressure.held_vehicle_seconds if gated else 0.0,
+            "exitBlockedCount": backpressure.blocked_count if gated else 0,
+            "exitActualDepartures": backpressure.actual_departures if gated else 0,
+            "exitTotalQuota": backpressure.total_quota if gated else 0,
         }
         return samples, frames, strategy_note, signal_plan, signal_meta, metrics
     finally:
@@ -1200,10 +1219,23 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
             backpressure=trace_adapter.ExitBackpressureController(trace, net, duration),
             rerouted_vehicles=rerouted_vehicles,
             closure_lane=closure_lane,
+            candidate_signal_durations=payload.get("candidateSignalDurations"),
         )
 
         baseline_summary = _summarize(baseline_samples)
         candidate_summary = _summarize(candidate_samples)
+        queue_rows = []
+        for before, after in zip(baseline_samples, candidate_samples):
+            base_queues = {app["roadId"]: app["queueVehicles"] for app in before["approaches"]}
+            cand_queues = {app["roadId"]: app["queueVehicles"] for app in after["approaches"]}
+            base_target, cand_target = base_queues.get(target_road_id, 0), cand_queues.get(target_road_id, 0)
+            queue_rows.append((before["simulationTime"], base_target, cand_target,
+                               sum(base_queues.values()) - sum(cand_queues.values())))
+        simulation_time, base_queue, cand_queue, _ = max(
+            [row for row in queue_rows if row[0] >= start_time + 10] or queue_rows,
+            key=lambda row: (row[1] - row[2], row[3], row[1]),
+        )
+        relative_time = simulation_time - start_time
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
         hops = scope["hops"]
@@ -1227,7 +1259,7 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
         }
         title_prefix = f"SUMO {hops}跳局部"
         if active_strategy == "signal_timing":
-            if applied_signals.get(center_tls_id, {}).get("programId") == "pi_actuated":
+            if candidate_signal_plan and not candidate_signal_plan["stages"][0]["fixed"]:
                 strategy_title = title_prefix + "感应信号控制"
             else:
                 strategy_title = title_prefix + "信号优化"
@@ -1292,6 +1324,14 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
             "candidateSignalPlan": candidate_signal_plan,
             "abstreetLiveReady": True,
             "coupling": coupling,
+            "criticalMoment": {
+                "tSec": float(round(relative_time, 1)),
+                "simulationTime": float(simulation_time),
+                "baselineQueue": float(base_queue),
+                "candidateQueue": float(cand_queue),
+                "label": (f"t=+{int(round(relative_time))}s 排队分水岭"
+                          f"（原状态 {base_queue:.0f} 辆 vs 新方案 {cand_queue:.0f} 辆）"),
+            },
             "comparison": {
                 "baseline": baseline_summary,
                 "candidate": candidate_summary,

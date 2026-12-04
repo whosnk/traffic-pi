@@ -5,6 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import { resolveLocalFileHref, shouldOpenLocalFileInApp } from "@/lib/file-links";
 import { encodeFilePathForApi } from "@/lib/file-paths";
 import { markdownRehypePlugins, markdownRemarkPlugins, markdownUrlTransform, normalizeDisplayMath } from "@/lib/markdown";
+import type { SumoReplayJump } from "@/lib/local-sumo";
 import { MermaidBlock, CodeBlock } from "./MermaidBlock";
 
 interface MarkdownBodyProps {
@@ -50,6 +51,18 @@ export function MarkdownBody({ children, className, isStreaming, cwd, onOpenFile
     a({ href, children, ...props }) {
       // `node` is react-markdown metadata, not a DOM attribute.
       delete props.node;
+      if (typeof href === "string" && href.startsWith("#sumo-replay:")) {
+        const query = new URLSearchParams(href.slice("#sumo-replay:".length));
+        const time = query.get("t"), round = query.get("round");
+        const tSec = Number(time);
+        if (time?.trim() && Number.isFinite(tSec) && tSec >= 0 && (round === "baseline" || round === "candidate")) {
+          return <a {...props} href={href} className="sumo-replay-anchor" onClick={event => {
+            event.preventDefault();
+            window.dispatchEvent(new CustomEvent<SumoReplayJump>("traffic-sumo-replay-jump", { detail: { tSec, round } }));
+          }}>{children}</a>;
+        }
+        return <>{children}</>;
+      }
       const filePath = onOpenFile ? resolveLocalFileHref(href, cwd) : null;
       const openFile = onOpenFile;
       if (!filePath || !openFile) {

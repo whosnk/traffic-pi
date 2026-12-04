@@ -1,4 +1,4 @@
-import type { SignalPlan, TrialComparison } from "./mitigation";
+import type { SignalPlan, SumoCriticalMoment, TrialComparison } from "./mitigation";
 import type { MitigationTask } from "./mitigation-store";
 import type {
   SumoJunctionSignalOverride,
@@ -48,6 +48,7 @@ export type LocalSumoSubnetwork = {
   signals?: unknown[];
   origins?: unknown;
   bounds: [number, number, number, number];
+  gpsBounds?: [number, number, number, number];
 };
 
 /**
@@ -117,6 +118,7 @@ export type LocalSumoResult = {
   candidateSignalPlan?: SignalPlan | null;
   coupling?: LocalSumoCouplingSummary;
   comparison: TrialComparison;
+  criticalMoment?: SumoCriticalMoment;
   playback: {
     durationSeconds: number;
     frameStepSeconds: number;
@@ -124,6 +126,30 @@ export type LocalSumoResult = {
     candidateFrames: LocalSumoFrame[];
   };
 };
+
+export type SumoReplayJump = { tSec?: number; round: "baseline" | "candidate"; taskId?: string; focus?: boolean };
+export type SumoTwinInspection = { subnetwork: LocalSumoSubnetwork; result: LocalSumoResult | null; round: SumoReplayJump["round"]; tSec: number; taskId?: string };
+
+export function candidateSignalOverride(result: LocalSumoResult): SumoJunctionSignalOverride | null {
+  const plan = result.candidateSignalPlan;
+  const baseline = result.signalPlan;
+  const config = result.signalConfigs?.find(item => item.intersectionId === plan?.intersectionId);
+  if (!plan || !baseline || !config?.phases.length) return null;
+  let next = 0;
+  const phases = [];
+  const greenIndices = new Set<number>();
+  for (const phase of config.phases) {
+    // A yellow transition can still carry green movements; match the configured green phases in order.
+    const i = baseline.stages.findIndex((stage, index) => index >= next && stage.durationSeconds === phase.greenSec &&
+      stage.movements.length === phase.allowedMovements.length && stage.movements.every(m => phase.allowedMovements.includes(`${m.fromRoadId}->${m.toRoadId}`)));
+    if (i < 0 || !plan.stages[i]) return null;
+    next = i + 1;
+    greenIndices.add(i);
+    phases.push({ ...phase, greenSec: plan.stages[i].durationSeconds });
+  }
+  if (plan.stages.some((stage, i) => stage.durationSeconds !== baseline.stages[i]?.durationSeconds && !greenIndices.has(i))) return null;
+  return { intersectionId: config.intersectionId, enabled: config.enabled, mode: config.mode, offsetSec: plan.offsetSeconds, phases };
+}
 
 function lerpAngleDeg(fromDeg: number, toDeg: number, alpha: number): number {
   let diff = ((toDeg - fromDeg + 540) % 360) - 180;
@@ -360,6 +386,8 @@ export function buildLocalSumoMitigationTask(input: {
     id: taskId,
     scenarioId,
     runId,
+    engineMode: "sumo",
+    sumoReplay: { hops: result.hops, criticalMoment: result.criticalMoment ?? computeCriticalMoment(result) },
     definition: {
       kind: "mitigation",
       title: `SUMO ${result.hops}跳局部精仿验证`,
@@ -413,6 +441,25 @@ export function buildLocalSumoMitigationTask(input: {
   };
 }
 
+export function computeCriticalMoment(result: LocalSumoResult): SumoCriticalMoment {
+  const { startTime, baselineSamples, candidateSamples } = result.comparison;
+  const roadId = result.targetRoadId ?? result.comparison.baseline[0]?.roadId;
+  const queue = (sample: (typeof baselineSamples)[number]) => sample.approaches.find(a => a.roadId === roadId)?.queueVehicles;
+  const candidateAt = new Map(candidateSamples.map(sample => [sample.simulationTime, queue(sample)]));
+  let best = { tSec: 0, simulationTime: startTime, baselineQueue: 0, candidateQueue: 0, label: "无成对目标排队样本" };
+  let bestDelta = -Infinity;
+  for (const sample of baselineSamples) {
+    const baselineQueue = queue(sample), candidateQueue = candidateAt.get(sample.simulationTime);
+    if (baselineQueue === undefined || candidateQueue === undefined || !Number.isFinite(baselineQueue - candidateQueue)) continue;
+    const delta = Math.abs(baselineQueue - candidateQueue);
+    if (delta <= bestDelta) continue;
+    const tSec = Math.max(0, sample.simulationTime - startTime);
+    bestDelta = delta;
+    best = { tSec, simulationTime: sample.simulationTime, baselineQueue, candidateQueue, label: `t=+${tSec}s · ${baselineQueue}→${candidateQueue} 辆` };
+  }
+  return best;
+}
+
 export async function runLocalSumoSolve(input: {
   subnetwork: LocalSumoSubnetwork;
   strategy?: LocalSumoStrategy;
@@ -423,6 +470,7 @@ export async function runLocalSumoSolve(input: {
   signalOverrides?: Record<string, SumoJunctionSignalOverride>;
   params?: SumoTuningParams;
   trace?: SubnetworkTrace;
+  candidateSignalDurations?: number[];
   signal?: AbortSignal;
 }): Promise<LocalSumoResult> {
   const response = await fetch("/api/local-sumo", {
@@ -438,6 +486,7 @@ export async function runLocalSumoSolve(input: {
       ...(input.signalOverrides ? { signalOverrides: input.signalOverrides } : {}),
       ...(input.params ? { params: input.params } : {}),
       ...(input.trace ? { trace: input.trace } : {}),
+      ...(input.candidateSignalDurations ? { candidateSignalDurations: input.candidateSignalDurations } : {}),
     }),
     signal: input.signal,
   });

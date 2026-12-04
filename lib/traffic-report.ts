@@ -38,10 +38,12 @@ export function createTrafficReport(input: { sessionId: string | null; scenarioI
   const sections: TrafficReport["sections"] = [];
   const add = (title: string, paragraphs: string[], tables?: ReportTable[]) => sections.push({ title, paragraphs, ...(tables?.length ? { tables } : {}) });
   const status = task?.status ? states[task.status] : "尚未开展关联治理";
+  const sumo = task?.engineMode === "sumo" ? task.sumoMeta : undefined;
+  const provenance = sumo ? `A/B Street 提供全城静帧与 ${sumo.hops} 跳子网（冻结时刻 ${number(sumo.freezeSimTime)} 秒，未推进全城）；Eclipse SUMO (libsumo) 执行反事实病因剥离、${sumo.models.join(" × ")} 多跟驰鲁棒快筛${task?.comparison ? `和同起点每轮 ${task.comparison.duration} 秒配对验证` : "，本报告未包含配对验证"}。边界以 ${sumo.traceMode} 重建，含下游出口回溢门控（${sumo.constrainedExitCount} 个受约束出口）；结果为本地模拟，不代表现场实测。` : undefined;
   add("结论概览", [
     input.taskReport ? `本报告固定记录治理任务 ${task?.id}，引用其${pinned?"承接的检测":"诊断起始"}快照；后续检测不改写本报告。${task?.outcome==="advice_only"?"建议已形成，未执行验证。":"用户已确认本轮最终决策。"}` : `本报告汇总${input.scenarioName}当前运行批次最近一轮拥堵检测及明确关联的治理记录，供本次分析汇报使用。`,
     detection.roads.length ? `本次记录 ${detection.roads.length} 条道路。首位为${roadName(detection.roads[0].roadId, detection.roads[0].name)}，采集排队 ${number(detection.roads[0].queueVehicles, 0)} 辆。` : "本次未发现符合筛选条件的排队道路；该结论仅限接口返回的道路样本。",
-    `治理状态：${status}。${task?.preset ? "关联治理采用预设参数推演，未作为实际 A/B Street 治理验证。" : "数据来自本地 A/B Street 合成交通仿真，不代表现场实测。"}`,
+    `治理状态：${status}。${provenance ?? (task?.preset ? "关联治理采用预设参数推演，未作为实际 A/B Street 治理验证。" : "数据来自本地 A/B Street 合成交通仿真，不代表现场实测。")}`,
   ]);
   add("拥堵现状", [`道路指标采集于 ${timestamp(detection.metricsCollectedAt)}，采集仿真时刻为 ${number(detection.simulationTime)} 秒。`], detection.roads.length ? [{
     headers: ["排名", "道路名称及 ID", "排队（辆）", "历史平均车速（km/h）", "平均累计延误（秒）"],
@@ -51,6 +53,7 @@ export function createTrafficReport(input: { sessionId: string | null; scenarioI
   add("可能原因与证据", task ? [
     `治理目标：${target === undefined ? "未提供" : roadName(target, task.context?.roadName)}；关联路口：${task.context?.intersectionId ?? "未提供"}。`,
     task.evidence || "溯源证据尚未形成，暂不能确定拥堵原因。",
+    ...(sumo ? [`反事实病因拆解：下游出口回溢阻滞 ${number(sumo.attribution.downstreamSpillbackPct)}%；本路口绿信比缺口 ${number(sumo.attribution.signalBottleneckPct)}%；交织冲突与边界脉冲 ${number(sumo.attribution.weavingDemandPct)}%。${sumo.autoWidenedFromHops ? `边界自检后从 ${sumo.autoWidenedFromHops} 跳扩至 ${sumo.hops} 跳。` : ""}`] : []),
     "以上为本轮观察支持的可能原因，未排除需求变化、转向冲突等其他因素。",
   ] : ["本轮尚无明确关联的溯源记录，不能仅凭排队和历史平均车速确定原因。"]);
   const selected = task?.candidates?.find(candidate => candidate.id === task.selectedId) ?? task?.comparison?.selected;
@@ -59,7 +62,13 @@ export function createTrafficReport(input: { sessionId: string | null; scenarioI
     selected ? `所选方案：${selected.title}。${selected.reason} 可能影响：${selected.impact}` : "尚未选择并确认执行方案。",
     ...(task.candidates ?? []).filter(candidate => candidate.id !== selected?.id).map(candidate => `备选：${candidate.title}。${candidate.reason} 可能影响：${candidate.impact}`),
     ...(selected && (!selected.kind || selected.kind === "signal_timing") ? [`候选各相位时长：${selected.durations.map(value => `${number(value)}秒`).join("、")}；原配时：${task.originalPlan?.stages.map(stage => `${number(stage.durationSeconds)}秒`).join("、") ?? "未提供"}。`] : []),
-  ] : ["尚未生成关联治理方案，报告未补写未执行措施。"]);
+  ] : ["尚未生成关联治理方案，报告未补写未执行措施。"], sumo?.matrix.length ? [{
+    headers: ["候选策略", ...sumo.models.map(model => `${model} 目标等待变化`), "下游回溢门控", "沙盒评级", "评级依据"],
+    rows: sumo.matrix.map(row => [row.title, ...sumo.models.map(model => {
+      const delta = row.evaluations[model]?.waitingDeltaPct;
+      return delta === undefined ? "未提供" : `${delta > 0 ? "+" : ""}${number(delta)}%`;
+    }), Object.values(row.evaluations).some(evaluation => evaluation.spillbackTriggered) ? "触发回溢" : Object.keys(row.evaluations).length ? "队列受控" : "未提供", row.verdictLabel, row.verdictReason]),
+  }] : undefined);
   const comparison = task?.comparison;
   const tables: ReportTable[] = [];
   const effect = [task?.message || "尚未开展治理验证，暂无前后对比数据。"];
@@ -89,10 +98,11 @@ export function createTrafficReport(input: { sessionId: string | null; scenarioI
     if (task?.kind === "entrance_metering") tables.push({ headers: ["入口控流指标", "原状态", "治理方案"], rows: ([["admittedVehicles", "实际放行（辆）"], ["exemptVehicles", "豁免（辆）"], ["upstreamQueue", "上游结束排队（辆）"], ["protectionCount", "保护触发（次）"], ["protectionSeconds", "保护时长（秒）"]] as const).map(([key, label]) => [label, ...last.map(sample => number(sample?.metering?.[key]))]) });
     if (task?.kind === "reroute" || task?.kind === "departure_delay") tables.push({ headers: ["受控车辆收益与代价", "原状态", "治理方案"], rows: ([["reroutedVehicles", "实际改道（辆）"], ["postponedVehicles", "实际延后（辆）"], ["pendingVehicles", "仍等待释放（辆）"], ["unfinishedTrips", "未完成行程（辆）"], ["extraDistanceMeters", "计划新增路线距离（米）"], ["departureWaitingVehicleSeconds", "新增出发等待（车辆秒）"]] as const).map(([key, label]) => [label, ...last.map(sample => number(sample?.demand?.[key]))]) });
   } else if (task) effect.push(`完整对比尚未形成；原状态已采样 ${task.baselineSamples?.length ?? 0} 点，治理方案已采样 ${task.candidateSamples?.length ?? 0} 点。`);
-  effect.push(task?.status === "completed" && task.decision ? `最终选择：${task.decision === "keep" ? "保留方案轮结束状态" : "恢复原状态轮结束状态"}。具体恢复与策略处置以本轮执行反馈为准。` : task?.status === "awaiting_decision" ? "最终决策尚未确认，报告不代表已保留或已恢复。" : "未形成已确认的保留／恢复决策。");
+  effect.push(sumo && task?.status === "completed" && task.decision ? `最终选择：${task.decision === "keep" ? "采纳并保存本地 SUMO 治理配置" : "放弃候选并卸下局部回放叠加层"}。未将候选配时或策略写入全城底座。` : task?.status === "completed" && task.decision ? `最终选择：${task.decision === "keep" ? "保留方案轮结束状态" : "恢复原状态轮结束状态"}。具体恢复与策略处置以本轮执行反馈为准。` : task?.status === "awaiting_decision" ? "最终决策尚未确认，报告不代表已保留或已恢复。" : "未形成已确认的保留／恢复决策。");
   add("验证效果与决策", effect, tables);
   add("后续建议", [!task ? "如需形成可验证治理方案，请对本轮检测中的目标道路开展拥堵溯源，查看候选后再授权验证。" : task.status === "awaiting_selection" ? "请查看候选的适用范围和可能代价，由用户选择后再开始验证。" : task.status === "awaiting_decision" ? "请同时检查目标、入口及其他受影响道路的等待变化，完成保留或恢复决策。" : task.status === "failed" || task.status === "restoring" ? "请先核查任务错误及恢复状态；本报告不能代替恢复成功确认。" : "本报告只覆盖已采集的观察窗口；再次分析需重新检测，并以新一轮样本验证，不将本轮结果外推为持续效果。"]);
   add("数据来源与技术口径", [
+    ...(provenance ? [provenance] : []),
     `需求配置：${String(detection.state?.demandProfile ?? start?.state.demandProfile ?? "未记录") }；实际人员 ${number(detection.state?.population ?? start?.state.population,0)}；采集时运行车辆（不含停车及未出发车辆） ${JSON.stringify(detection.state?.vehicles ?? start?.state.vehicles ?? "未提供")}；种子 ${number(detection.state?.randomSeed ?? start?.context.randomSeed,0)}。`,
     `场景：${input.scenarioName}（${input.scenarioId}）；运行批次：${input.runId}；检测标识：${latest.id}；治理标识：${task?.id ?? task?.taskId ?? "无明确关联记录"}。`,
     `报告生成于 ${timestamp(input.now ?? new Date().toISOString())}。这是生成时快照，后续结果不会自动改写本报告。`,

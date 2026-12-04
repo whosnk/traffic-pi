@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { SumoReplayJump } from "@/lib/local-sumo";
 import type { MitigationTask } from "@/lib/mitigation-store";
 import { mitigationSteps, type MitigationKind } from "@/lib/mitigation";
 import { formatMetricDelta, summarizeComparisonKpis } from "@/lib/traffic-visuals";
@@ -20,6 +21,9 @@ export function MitigationPanel({
   onEntry,
   onFocus,
   onPause,
+  replayRound,
+  replayClock,
+  onRestoreReplay,
   agentBusy = false,
 }: {
   task: MitigationTask;
@@ -34,6 +38,9 @@ export function MitigationPanel({
   onFocus: (roadId: number) => void;
   onPause: () => void;
   agentBusy?: boolean;
+  replayRound?: SumoReplayJump["round"];
+  replayClock?: number;
+  onRestoreReplay?: () => void;
 }) {
   const box = useRef<HTMLElement>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
@@ -60,6 +67,26 @@ export function MitigationPanel({
   const observations = task.diagnosisObservations ?? task.observations;
   const diagnosisOnly =
     !task.preset && task.status === "completed" && !task.candidates.length && task.stage < 3;
+  const isSumo = task.engineMode === "sumo";
+  const sumo = isSumo ? task.sumoMeta : undefined;
+  const criticalMoment = sumo?.criticalMoment ?? task.sumoReplay?.criticalMoment;
+  const canReviewReplay = !!(replayRound || onRestoreReplay);
+  const actionGuide = !isSumo ? undefined
+    : task.status === "running" ? (task.selectedId
+      ? "正在精算原状态和所选方案各 300 秒的车流，请稍候…"
+      : "正在由 Eclipse SUMO 执行反事实推演与双跟驰模型校验，请稍候…")
+    : task.status === "awaiting_selection" ? "👉 第 2 步：点击推荐或备选卡片中的「选择并验证此方案」，生成 300 秒车流对比；验证不会保存配置。"
+    : task.status === "awaiting_decision" ? `👉 第 3 步：${replayRound ? "点击「原状态 ↔ 治理方案」同秒切换" : onRestoreReplay ? "先恢复地图回放" : "查看两轮对比"}，看完后在底部选择「采纳」或「放弃」。`
+    : task.status === "completed" && !diagnosisOnly ? (task.sumoReplay
+      ? `✅ 单策略试跑已完成，未保存配置。${canReviewReplay ? "可在下方同秒切换复盘车流。" : "可在下方查看对比数据。"}`
+      : `✅ 本轮治理已完成。${canReviewReplay ? "可在下方同秒切换复盘车流，或" : "可"}在地图顶部导出 Word 报告。`)
+    : undefined;
+  const causalBreakdown = sumo && [
+    { title: "🔴 下游出口回溢阻滞", value: sumo.attribution.downstreamSpillbackPct, tone: "spillback" },
+    { title: "🟠 本路口绿信比缺口", value: sumo.attribution.signalBottleneckPct, tone: "signal" },
+    { title: "🔵 交织冲突与边界脉冲", value: sumo.attribution.weavingDemandPct, tone: "weaving" },
+  ];
+  const jump = (round: SumoReplayJump["round"], tSec?: number) => window.dispatchEvent(new CustomEvent<SumoReplayJump>("traffic-sumo-replay-jump", { detail: { round, tSec, taskId: task.id } }));
   const groups: MitigationKind[] = [...new Set(task.candidates.map((c) => c.kind ?? "signal_timing"))];
   const activeGroup: MitigationKind | undefined = group && groups.includes(group) ? group : groups[0];
   const visibleCandidates = task.candidates
@@ -115,10 +142,9 @@ export function MitigationPanel({
         )
       : 0;
   const showDualProgress =
-    !task.preset &&
-    (baselineSamples.length > 0 ||
-      candidateSamples.length > 0 ||
-      (task.status === "running" && task.stage >= 3));
+    !task.preset && !isSumo &&
+    task.status === "running" &&
+    (baselineSamples.length > 0 || candidateSamples.length > 0 || task.stage >= 3);
 
   const kpiSummary = task.comparison
     ? summarizeComparisonKpis(
@@ -128,7 +154,143 @@ export function MitigationPanel({
       )
     : null;
 
-  const currentStep = Math.max(0, Math.min(mitigationSteps.length - 1, task.stage));
+  const steps = !isSumo ? mitigationSteps
+    : task.sumoReplay ? ["单策略试跑", "同秒对比"]
+    : ["拥堵溯源", "选择与验证", "对比与决策"];
+  const currentStep = !isSumo ? Math.max(0, Math.min(steps.length - 1, task.stage))
+    : task.stage < 2 ? 0 : task.stage < 5 ? 1 : steps.length - 1;
+  const comparisonColumns = [
+    ["meanQueue", isSumo ? "平均排队" : "平均排队（辆）", true],
+    ["maxQueue", "最大排队（辆）", true],
+    ["waitingVehicleSeconds", isSumo ? "等待(车·秒)" : "等待（车辆秒）", true],
+    ["passedVehicles", "通过（辆）", false],
+    ["endQueue", "结束排队（辆）", true],
+  ] as const;
+  const visibleColumns = isSumo ? comparisonColumns.filter(([key]) => key !== "maxQueue" && key !== "endQueue") : comparisonColumns;
+
+  const sumoScreen = sumo && causalBreakdown && <>
+    <div className={styles.twinProvenance} aria-label="双引擎溯源钢印">
+      <span>零全局推进</span><span>下游接收回溢门控 · {sumo.constrainedExitCount} 个受约束出口</span>
+      <span>{sumo.models.join(" × ")} 双模校验</span>
+      <span>耗时 {(sumo.screenElapsedMs / 1000).toFixed(2)}s / 等效 {sumo.equivalentSimSeconds}s</span>
+      {sumo.autoWidenedFromHops && <span>⚡ 边界自检自动扩圈 {sumo.autoWidenedFromHops}→{sumo.hops}跳</span>}
+    </div>
+    <section className={styles.twinCard}>
+      <small>01 / CAUSAL ATTRIBUTION</small><h3>反事实病因剥离拆解</h3>
+      <div className={styles.causalBar} aria-hidden="true">
+        {causalBreakdown.map(({ value, tone }) => <i key={tone} data-tone={tone} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />)}
+      </div>
+      <div className={styles.twinProvenance}>
+        {causalBreakdown.map(({ title, value, tone }) => <span key={tone} data-tone={tone} title={sumo.attribution.probes.find(probe => ({spillback: "downstream_spillback", signal: "signal_bottleneck", weaving: "weaving_demand"})[tone] === probe.id)?.label}>{title} <strong>{value.toFixed(1)}%</strong></span>)}
+      </div>
+      <p>{sumo.attribution.summary}</p>
+    </section>
+    {sumo.matrix.length > 0 && <section className={styles.twinCard}>
+      <small>02 / 多策略 × 双跟驰鲁棒筛选</small><h3>{task.status === "awaiting_selection" ? "选择要精算的方案" : "候选方案筛选结果"}</h3>
+      <div className={styles.twinMatrix} tabIndex={0} role="region" aria-label="鲁棒性快筛表">
+        {sumo.matrix.map(row => (
+          <article key={row.candidateId} data-verdict={row.verdict}>
+            <div className={styles.twinCandidateHead}>
+              <h4>{row.title}</h4>
+              <span>{row.verdictLabel}</span>
+            </div>
+            <div className={styles.twinCandidateMetrics} role="group" aria-label="目标等待变化与队列状态">
+              {sumo.models.map(model => {
+                const delta = row.evaluations[model]?.waitingDeltaPct;
+                return <span key={model} data-delta={delta === undefined || delta === 0 ? "neutral" : delta < 0 ? "better" : "worse"}>{model}: {delta === undefined ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`}</span>;
+              })}
+              <span>{Object.values(row.evaluations).some(evaluation => evaluation.spillbackTriggered) ? "🔴 触发回溢" : Object.keys(row.evaluations).length ? "🟢 队列受控" : "—"}</span>
+            </div>
+            <details><summary>{row.verdictReason.slice(row.verdictReason.indexOf("；") + 1)}</summary></details>
+            {task.status === "awaiting_selection" && row.verdict !== "fragile_intercepted" && task.candidates.some(candidate => candidate.id === row.candidateId) && (
+              <button type="button" disabled={busy || pending || agentBusy} onClick={() => void choose(row.candidateId)}>选择并验证此方案 →</button>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>}
+  </>;
+
+  const comparison = task.comparison;
+  const roadComparison = comparison && (
+    <>
+      {!isSumo && <p>{comparison.message}</p>}
+      <details key={task.id} open={!isSumo} className={styles.roadComparison}>
+        <summary>展开各进口道路详细对比数据（{comparison.baseline.length} 条道路）</summary>
+        <p className={styles.subtleNote}>
+          同一起点 {comparison.startTime.toFixed(0)} 秒 · 两轮各 {comparison.duration} 秒 · 下表为原状态 → 治理方案
+        </p>
+        <div className={styles.comparisonTable} data-compact={isSumo}>
+          <table>
+            <thead>
+              <tr>
+                <th>{isSumo ? "道路" : "进口道路"}</th>
+                {visibleColumns.map(([key, label]) => <th key={key}>{label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {comparison.baseline.map((before) => {
+                const after = comparison.candidate.find(
+                  (a) => a.roadId === before.roadId,
+                );
+                return (
+                  <tr key={before.roadId} data-target={before.roadId === task.targetRoadId}>
+                    <td>
+                      {before.name === "???" ? `道路 ${before.roadId}` : before.name}（
+                      {before.roadId}）
+                      <small>
+                        {before.scope === "entry-direction"
+                          ? "受控入口方向"
+                          : before.scope === "road-both-directions"
+                            ? "双向全路段"
+                            : "进口方向"}
+                      </small>
+                    </td>
+                    {visibleColumns.map(([key, , lowerIsBetter]) => {
+                      const delta = after && formatMetricDelta(before[key], after[key], {
+                        lowerIsBetter,
+                      });
+                      const decimals = isSumo && key === "passedVehicles" ? 0 : 1;
+                      return (
+                        <td key={key}>
+                          <div>
+                            {before[key].toFixed(decimals)}{isSumo ? "→" : " → "}{after?.[key].toFixed(decimals) ?? "—"}
+                          </div>
+                          {delta && delta.tone !== "neutral" && (
+                            <span className={styles.deltaBadge} data-tone={delta.tone}>
+                              {delta.label}
+                            </span>
+                          )}
+                          {isSumo && key === "meanQueue" && <>
+                            <small>峰值 {before.maxQueue}→{after?.maxQueue ?? "—"}</small>
+                            <small>结束 {before.endQueue}→{after?.endQueue ?? "—"}</small>
+                          </>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <p role="status">
+        {comparison.candidate.some(
+          (after) =>
+            after.roadId !== task.targetRoadId &&
+            after.waitingVehicleSeconds >
+              (comparison.baseline.find((before) => before.roadId === after.roadId)
+                ?.waitingVehicleSeconds ?? 0),
+        )
+          ? "注意：本轮其他方向存在等待增加，请逐行检查后再决定。"
+          : "受影响道路未观察到等待增加；样本仅限本轮观察范围。"}
+      </p>
+      <small>
+        等待车辆秒数由每 5 秒排队采样作梯形积分估计。目标进口方向及相关道路各按标明口径统计，不能推断全路网或普遍效果。
+      </small>
+    </>
+  );
 
   return createPortal(
     <div className={task.preset ? styles.modalBackdrop : styles.dockBackdrop}>
@@ -171,18 +333,18 @@ export function MitigationPanel({
         <header>
           <div>
             <small>
-              {task.preset ? "预设参数推演 · 非真实验证" : "真实 A/B Street 验证 · 本地合成交通"}
+              {isSumo ? `底座：A/B Street 静帧 · 物理内核：Eclipse SUMO (libsumo)${task.sumoReplay ? ` ${task.sumoReplay.hops}跳局部精仿` : sumo ? ` ${sumo.hops}跳反事实沙盒` : ""}` : task.preset ? "预设参数推演 · 非真实验证" : "真实 A/B Street 验证 · 本地合成交通"}
             </small>
             <h2>
               {task.status === "awaiting_decision"
                 ? task.preset
                   ? "查看预设推演，再决定方案"
-                  : demand || metering
+                  : isSumo || demand || metering
                     ? "查看治理效果，再决定方案"
                     : "查看真实效果，再决定配时"
                 : task.status === "awaiting_selection"
                   ? "为当前拥堵点选择方案"
-                  : "拥堵溯源与验证结果"}
+                  : task.sumoReplay ? "SUMO 单策略试跑结果" : "拥堵溯源与验证结果"}
             </h2>
           </div>
           <button type="button" aria-label="收起方案面板" onClick={onClose}>
@@ -190,8 +352,8 @@ export function MitigationPanel({
           </button>
         </header>
 
-        <ol className={styles.workflowStepper} aria-label="治理执行阶段">
-          {mitigationSteps.map((stepLabel, idx) => {
+        <ol className={styles.workflowStepper} data-compact={isSumo} aria-label="治理执行阶段">
+          {steps.map((stepLabel, idx) => {
             const state =
               task.status === "completed" && !diagnosisOnly
                 ? "done"
@@ -216,6 +378,7 @@ export function MitigationPanel({
         </ol>
 
         <div className={styles.mitigationBody}>
+          {actionGuide && <p className={styles.actionGuide}>{actionGuide}</p>}
           <div className={styles.targetMetaBar}>
             <strong>
               {task.context?.roadName && task.context.roadName !== "???"
@@ -231,15 +394,6 @@ export function MitigationPanel({
               <span className={styles.measureTag}>{labels[displayKind]}</span>
             )}
           </div>
-          <p className={styles.subtleMeta}>
-            目标：
-            {task.context?.roadName && task.context.roadName !== "???"
-              ? task.context.roadName
-              : `道路 ${task.targetRoadId ?? "未指定"}`}
-            （道路 ID {task.targetRoadId ?? "未提供"}） · 路口{" "}
-            {task.context?.intersectionId ?? "未提供"} · 重庆渝中半岛 · 场景{" "}
-            {task.context?.scene ?? "未提供"} · 种子 {task.context?.randomSeed ?? "未提供"}
-          </p>
           {task.sourceDetection && (
             <small>
               承接拥堵检测 · 采集于{" "}
@@ -315,7 +469,8 @@ export function MitigationPanel({
             </label>
           )}
 
-          <details open={task.stage < 3 || task.preset} className={styles.diagnosis}>
+          {!task.comparison && sumoScreen}
+          <details key={task.id} open={!sumo && (task.stage < 3 || task.preset)} className={styles.diagnosis}>
             <summary>溯源证据与观察范围</summary>
             <strong>{task.status === "failed" ? "任务未完成" : "可能原因与证据"}</strong>
             <p>{task.evidence || task.message}</p>
@@ -328,7 +483,7 @@ export function MitigationPanel({
                     (observations.at(-1)?.simulationTime ?? 0) -
                       (observations[0]?.simulationTime ?? 0),
                   ).toFixed(0)}{" "}
-                  秒 · {task.preset ? "预设需求与信号放行关系" : "道路等待与信号状态来自控制桥"}
+                  秒 · {isSumo ? "道路等待与信号状态来自 libsumo" : task.preset ? "预设需求与信号放行关系" : "道路等待与信号状态来自控制桥"}
                 </p>
                 <p>
                   目标方向{task.preset ? "模型" : "采样"}排队{" "}
@@ -445,7 +600,26 @@ export function MitigationPanel({
             </section>
           )}
 
-          {!task.preset &&
+          {isSumo && task.comparison && ["awaiting_decision", "completed"].includes(task.status) && (
+            <section className={styles.twinCard}>
+              <small>03 / 效果对比</small><h3>⚡ 平行宇宙同秒切换</h3>
+              {replayRound ? <>
+                {replayClock !== undefined && <p>两轮共用时间轴 · 当前 t=+{replayClock.toFixed(1)}s</p>}
+                <div className={styles.twinToggle} role="group" aria-label="同秒对比">
+                  <button type="button" aria-pressed={replayRound === "baseline"} onClick={() => jump("baseline")}>🔴 原状态 Baseline</button>
+                  <button type="button" aria-pressed={replayRound === "candidate"} onClick={() => jump("candidate")}>🟢 治理方案 Candidate</button>
+                </div>
+                {criticalMoment && <button type="button" className={styles.twinJump} title={criticalMoment.label} onClick={() => jump("candidate", criticalMoment.tSec)}>🎯 定位分水岭 t=+{criticalMoment.tSec}s</button>}
+              </> : onRestoreReplay
+                ? <button type="button" className={styles.twinJump} onClick={onRestoreReplay}>▶ 在地图恢复 SUMO 车流回放</button>
+                : <p>当前地图无回放，可查看下方详细对比数据。</p>}
+            </section>
+          )}
+
+          {isSumo && roadComparison}
+          {task.comparison && sumoScreen}
+
+          {!task.preset && !sumo &&
             (!!task.baselineSamples?.length ||
               (task.context?.signal &&
                 (!task.kind || task.kind === "signal_timing") &&
@@ -453,7 +627,7 @@ export function MitigationPanel({
               <SignalControlDetails task={task} onPreview={onPreview} onFocus={onFocus} />
             )}
 
-          {task.status === "awaiting_selection" && (
+          {!isSumo && task.status === "awaiting_selection" && (
             <nav aria-label="治理措施分组">
               {groups.map((kind) => (
                 <button
@@ -523,7 +697,7 @@ export function MitigationPanel({
                 error={task.meteringError}
                 comparison={task.comparison}
               />
-              {task.status === "awaiting_selection" &&
+              {!sumo && task.status === "awaiting_selection" &&
                 visibleCandidates.map((c) => (
                   <article key={c.id} className={styles.candidateCard}>
                     <h3>{c.title}</h3>
@@ -553,13 +727,13 @@ export function MitigationPanel({
             </p>
           )}
 
-          {demand && (
+          {demand && (!isSumo || task.status !== "awaiting_selection") && (
             <section aria-label="需求治理详情">
               <div className={styles.sectionHead}>
                 <h3>
                   {displayKind === "reroute" ? "路径诱导" : "需求延后"} ·{" "}
                   {task.planApplied
-                    ? "策略已生效"
+                    ? isSumo ? "已保存本地 SUMO 配置" : "策略已生效"
                     : task.status === "completed"
                       ? "已结束"
                       : task.stage === 3
@@ -568,7 +742,7 @@ export function MitigationPanel({
                 </h3>
               </div>
               <p className={styles.subtleNote}>
-                {displayKind === "reroute"
+                {isSumo ? "局部重复仿真检验分流效果；未在全城底图中应用。" : displayKind === "reroute"
                   ? "保持车辆身份与目的地；灰色为原路线，青色为替代路线，青色圆环为实际改道车辆。"
                   : "不删除车辆或行程；金色圆点表示相关出发来源，实际出发等待计入对比。"}
               </p>
@@ -580,7 +754,7 @@ export function MitigationPanel({
                   </button>
                 </p>
               )}
-              {task.status === "awaiting_selection" &&
+              {!sumo && task.status === "awaiting_selection" &&
                 visibleCandidates
                   .filter((c) => c.kind === "reroute" || c.kind === "departure_delay")
                   .map((candidate) => (
@@ -721,7 +895,7 @@ export function MitigationPanel({
           )}
           {error && <p role="alert">{error}</p>}
 
-          {task.status === "awaiting_selection" && (
+          {!isSumo && task.status === "awaiting_selection" && (
             <>
               <p>
                 {task.preset
@@ -780,93 +954,12 @@ export function MitigationPanel({
             </>
           )}
 
-          {task.comparison && (
-            <>
-              <p>{task.comparison.message}</p>
-              <p className={styles.subtleNote}>
-                同一起点 {task.comparison.startTime.toFixed(0)} 秒 · 两轮各 {task.comparison.duration} 秒 · 下表为原状态 → 治理方案
-              </p>
-              <div className={styles.comparisonTable}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>进口道路</th>
-                      <th>平均排队（辆）</th>
-                      <th>最大排队（辆）</th>
-                      <th>等待（车辆秒）</th>
-                      <th>通过（辆）</th>
-                      <th>结束排队（辆）</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {task.comparison.baseline.map((before) => {
-                      const after = task.comparison!.candidate.find(
-                        (a) => a.roadId === before.roadId,
-                      )!;
-                      return (
-                        <tr key={before.roadId} data-target={before.roadId === task.targetRoadId}>
-                          <td>
-                            {before.name === "???" ? `道路 ${before.roadId}` : before.name}（
-                            {before.roadId}）
-                            <small>
-                              {before.scope === "entry-direction"
-                                ? "受控入口方向"
-                                : before.scope === "road-both-directions"
-                                  ? "双向全路段"
-                                  : "进口方向"}
-                            </small>
-                          </td>
-                          {(
-                            [
-                              ["meanQueue", true],
-                              ["maxQueue", true],
-                              ["waitingVehicleSeconds", true],
-                              ["passedVehicles", false],
-                              ["endQueue", true],
-                            ] as const
-                          ).map(([key, lowerIsBetter]) => {
-                            const delta = formatMetricDelta(before[key], after[key], {
-                              lowerIsBetter,
-                            });
-                            return (
-                              <td key={key}>
-                                <div>
-                                  {before[key].toFixed(1)} → {after[key].toFixed(1)}
-                                </div>
-                                {delta && delta.tone !== "neutral" && (
-                                  <span className={styles.deltaBadge} data-tone={delta.tone}>
-                                    {delta.label}
-                                  </span>
-                                )}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <p role="status">
-                {task.comparison.candidate.some(
-                  (after) =>
-                    after.roadId !== task.targetRoadId &&
-                    after.waitingVehicleSeconds >
-                      (task.comparison!.baseline.find((before) => before.roadId === after.roadId)
-                        ?.waitingVehicleSeconds ?? 0),
-                )
-                  ? "注意：本轮其他方向存在等待增加，请逐行检查后再决定。"
-                  : "受影响道路未观察到等待增加；样本仅限本轮观察范围。"}
-              </p>
-              <small>
-                等待车辆秒数由每 5 秒排队采样作梯形积分估计。目标进口方向及相关道路各按标明口径统计，不能推断全路网或普遍效果。
-              </small>
-            </>
-          )}
+          {!isSumo && roadComparison}
         </div>
 
         <footer>
           {!task.preset &&
+            !isSumo &&
             task.status === "awaiting_selection" &&
             visibleCandidates.map((candidate) => (
               <button
@@ -890,7 +983,7 @@ export function MitigationPanel({
                 disabled={busy || pending || agentBusy}
                 onClick={() => void choose("keep")}
               >
-                {task.preset
+                {isSumo ? "采纳并保存本地 SUMO 配置" : task.preset
                   ? "保留推演方案"
                   : metering
                     ? "保留本轮结束状态，控流到此结束"
@@ -903,7 +996,7 @@ export function MitigationPanel({
                 disabled={busy || pending || agentBusy}
                 onClick={() => void choose("restore")}
               >
-                {task.preset
+                {isSumo ? "放弃并卸下沙盘叠加层" : task.preset
                   ? "恢复推演原方案"
                   : metering || demand
                     ? "恢复原状态"
@@ -912,7 +1005,7 @@ export function MitigationPanel({
             </>
           ) : ["running", "awaiting_selection"].includes(task.status) ? (
             <button type="button" disabled={busy} onClick={onCancel}>
-              取消任务并恢复
+              {isSumo ? "取消任务" : "取消任务并恢复"}
             </button>
           ) : null}
           <span role="status">

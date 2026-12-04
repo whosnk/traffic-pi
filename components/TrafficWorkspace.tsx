@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { scenarioSwitchReason } from "@/lib/traffic-scenarios";
 import { useSimtrendContext } from "@/lib/simtrend-context";
 import { mitigationStore } from "@/lib/mitigation-store";
@@ -9,6 +9,7 @@ import { AbstreetPanel } from "./AbstreetPanel";
 import { SimtrendPanel } from "./SimtrendPanel";
 import { GeoMapPanel } from "./GeoMapPanel";
 import { SumoSmartCanvas } from "./SumoSmartCanvas";
+import type { SumoTwinInspection } from "@/lib/local-sumo";
 import type { GeoScene } from "@/lib/geo-types";
 
 export type TrafficView = "gis" | "abstreet" | "sumo" | "smart-canvas";
@@ -33,8 +34,15 @@ type Props = {
   resultCount: number;
 };
 
-export function TrafficWorkspace({ open, agentBusy, view, sessionId, contextKey, scene, unread, focusRequest, onViewResult, onClose, chatOpen, resultsOpen, onToggleChat, onToggleResults, historical, onLatest, resultCount }: Props) {
+export function TrafficWorkspace({ open, agentBusy, view: parentView, sessionId, contextKey, scene, unread, focusRequest, onViewResult, onClose, chatOpen, resultsOpen, onToggleChat, onToggleResults, historical, onLatest, resultCount }: Props) {
+  const [inspection, setInspection] = useState<(SumoTwinInspection & { sessionId: string | null }) | null>(null);
+  const twin = parentView === "abstreet" && inspection?.sessionId === sessionId ? inspection : null;
+  const view = twin ? "smart-canvas" : parentView;
   const [smartCanvasMounted, setSmartCanvasMounted] = useState(false);
+  useEffect(() => { setInspection(null); }, [parentView, sessionId]);
+  const updateTwin = useCallback((twin: SumoTwinInspection | null) => {
+    setInspection(current => current?.sessionId !== sessionId ? current : twin ? { ...twin, sessionId } : null);
+  }, [sessionId]);
   useEffect(() => {
     if (open && view === "smart-canvas") setSmartCanvasMounted(true);
   }, [open, view]);
@@ -49,7 +57,7 @@ export function TrafficWorkspace({ open, agentBusy, view, sessionId, contextKey,
   return <section id="traffic-workspace" className="traffic-workspace" data-open={open} data-view={view} inert={!open} aria-hidden={!open} aria-label="交通工作区">
     <header className="traffic-workspace-header">
       <div><small>TRAFFIC PI</small><strong>{title}</strong><span>{view === "gis" ? "空间分析与图层 · GIS" : view === "abstreet" ? "城市交通 / 高速公路 · A/B Street" : view === "smart-canvas" ? "MapLibre 2.5D · libsumo 局部精准仿真" : view === "sumo" ? `${context?.scenarioName ?? "选择实验场景"} · SUMO` : "按场景选择可视化与计算能力"}</span></div>
-      <div className="traffic-workspace-actions"><button type="button" onClick={onToggleChat} aria-expanded={chatOpen}>对话</button><button type="button" onClick={onToggleResults} aria-expanded={resultsOpen}>分析结果<span className="traffic-new-count" style={{ visibility: resultCount ? "visible" : "hidden" }}>{resultCount} 条新结果</span></button><button type="button" onClick={onClose} aria-label="收起交通工作区">收起</button></div>
+      <div className="traffic-workspace-actions">{twin && <button type="button" onClick={() => setInspection(null)}>← 返回 A/B Street 静帧</button>}<button type="button" onClick={onToggleChat} aria-expanded={chatOpen}>对话</button><button type="button" onClick={onToggleResults} aria-expanded={resultsOpen}>分析结果<span className="traffic-new-count" style={{ visibility: resultCount ? "visible" : "hidden" }}>{resultCount} 条新结果</span></button><button type="button" onClick={onClose} aria-label="收起交通工作区">收起</button></div>
     </header>
     {unread && <div className="traffic-history-notice" role="status"><span>空间分析有新图层</span><button type="button" onClick={onViewResult}>查看结果</button></div>}
     {historical && view === "gis" && <div className="traffic-history-notice" role="status"><span>正在查看历史结果 · revision {scene?.revision}</span><button type="button" onClick={onLatest}>返回最新结果</button></div>}
@@ -58,11 +66,11 @@ export function TrafficWorkspace({ open, agentBusy, view, sessionId, contextKey,
         <GeoMapPanel key={sessionId ?? "new"} scene={scene} active={open && view === "gis"} focusRequest={focusRequest} />
       </div>
       <div id="traffic-simulation-view" className="traffic-workspace-pane" data-visible={view === "abstreet"} inert={!open || view !== "abstreet"} aria-hidden={!open || view !== "abstreet"}>
-        <AbstreetPanel agentBusy={agentBusy} open={open && view === "abstreet"} receiving={true} sessionId={sessionId} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
+        <AbstreetPanel agentBusy={agentBusy} open={open && view === "abstreet"} receiving={true} sessionId={sessionId} showMitigation={open && (view === "abstreet" || !!twin)} onInspectTwin={twin => setInspection({ ...twin, sessionId })} onTwinUpdate={updateTwin} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
       </div>
       <div id="traffic-smart-canvas-view" className="traffic-workspace-pane" data-visible={view === "smart-canvas"} inert={!open || view !== "smart-canvas"} aria-hidden={!open || view !== "smart-canvas"}>
         {smartCanvasMounted && (
-          <SumoSmartCanvas active={open && view === "smart-canvas"} sessionId={sessionId} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
+          <SumoSmartCanvas twin={twin} active={open && view === "smart-canvas"} sessionId={sessionId} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
         )}
       </div>
       <div id="traffic-sumo-view" className="traffic-workspace-pane" data-visible={view === "sumo"} inert={!open || view !== "sumo"} aria-hidden={!open || view !== "sumo"}><SimtrendPanel key={contextKey} contextKey={contextKey} active={open && view === "sumo"} sessionId={sessionId} switchReason={switchReason} /></div>

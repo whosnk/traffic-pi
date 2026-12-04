@@ -153,8 +153,8 @@ export function SimulationObjectPanel({
       {onLocalSumo && (
         <div className="traffic-sumo-launch">
           <div>
-            <strong>⚡ SUMO {sumoHops}跳局部精仿</strong>
-            <small>导出当前上下游 {sumoHops} 跳子网，libsumo 秒级完成双轮对比并在 A/B Street 流畅叠加</small>
+            <strong>⚡ SUMO {sumoHops}跳单策略试跑</strong>
+            <small>跳过多模快筛，仅比较原状态与一种策略，在地图上回放两轮车流。</small>
           </div>
           <div className="traffic-sumo-launch-actions">
             <select
@@ -179,7 +179,7 @@ export function SimulationObjectPanel({
                 )
               }
             >
-              {localSumoBusy ? "SUMO 求解中…" : `启动 ${sumoHops}跳极速验证`}
+              {localSumoBusy ? "SUMO 求解中…" : "单策略极速试跑"}
             </button>
             <button
               type="button"

@@ -16,11 +16,30 @@ export type MitigationContext = {
   map: string; scene: string; randomSeed: number;
 };
 export type MitigationKind = "signal_timing" | "reroute" | "departure_delay" | "entrance_metering";
+export type SumoModelEval = { waitingDeltaPct: number; spillbackTriggered: boolean };
+type SumoCause = "downstream_spillback" | "signal_bottleneck" | "weaving_demand";
+export type SumoCausalAttribution = {
+  downstreamSpillbackPct: number; signalBottleneckPct: number; weavingDemandPct: number;
+  primaryFactor: SumoCause; baselineTargetWaiting: number; baselineExitHeld: number; summary: string;
+  probes: { id: SumoCause; label: string; pct: number; deltaVehicleSeconds: number }[];
+};
+type SumoVerdict = "recommended" | "robust" | "fragile_intercepted" | "marginal";
+type SumoSolvePatch = { strategy: "signal_timing" | "entrance_metering" | "reroute"; params?: Record<string, unknown>; candidateSignalDurations?: number[] | null };
+type SumoCandidateEvidence = { verdict: SumoVerdict; verdictLabel: string; verdictReason: string; solvePatch: SumoSolvePatch; evaluations: Record<string, SumoModelEval> };
+export type SumoRobustnessRow = SumoCandidateEvidence & { candidateId: string; title: string; kind: MitigationKind };
+export type SumoCriticalMoment = { tSec: number; simulationTime: number; baselineQueue: number; candidateQueue: number; label: string };
+export type SumoMitigationMeta = {
+  hops: number; autoWidenedFromHops?: number; freezeSimTime: number; screenElapsedMs: number; solveElapsedMs?: number;
+  runCount: number; equivalentSimSeconds: number;
+  subnetworkStats: { nodeCount: number; roadCount: number; compiledEdgeCount: number; signalizedJunctions: number; plannedTrips: number };
+  traceMode: string; constrainedExitCount: number;
+  attribution: SumoCausalAttribution; models: string[]; matrix: SumoRobustnessRow[]; criticalMoment?: SumoCriticalMoment;
+};
 export type MeteringEntry = { id: string; roadId: number; intersectionId: number; name: string; laneIds: number[]; storageVehicles: number; observedVehicles: number; occupancy: number[]; reason: string; eligible: boolean };
 export type MeteringStatus = { entryId: string; simulationTime: number; baseline: boolean; intervalSeconds: number; remainingSeconds: number; admittedVehicles: number; exemptVehicles: number; upstreamQueue: number; occupancy: number[]; protection: boolean; protectionCount: number; protectionSeconds: number; protectionReason: string; waitingVehicles: number; blockedVehicles: number; state: string };
 export type MeteringPreparation = { entries: MeteringEntry[]; candidates: {id: string; kind: "entrance_metering"; entry: MeteringEntry; intervalSeconds: number; plannedVehiclesPerMinute: number; percentage: number; affectedRoadIds: number[]}[]; simulationTime: number; observationStart: number };
 export type DemandStatus = { kind: "reroute" | "departure_delay"; simulationTime: number; selectedVehicles: number; reroutedVehicles: number; postponedVehicles: number; releasedVehicles: number; pendingVehicles: number; skippedVehicles: number; completedTrips: number; unfinishedTrips: number; extraDistanceMeters: number; departureWaitingVehicleSeconds: number; cancelledTrips?: number; dependentWaitingVehicles?: number };
-export type SignalCandidate = { id: string; title: string; intersectionId: number; durations: number[]; reason: string; impact: string; kind?: MitigationKind; percentage?: number; delaySeconds?: number; eligibleCount?: number; selectedCount?: number; affectedRoadIds?: number[]; originalRoadIds?: number[]; alternativeRoadIds?: number[]; extraDistanceMeters?: number; sourcePoints?: [number, number][]; entry?: MeteringEntry; intervalSeconds?: number; plannedVehiclesPerMinute?: number };
+export type SignalCandidate = Partial<SumoCandidateEvidence> & { id: string; title: string; intersectionId: number; durations: number[]; reason: string; impact: string; kind?: MitigationKind; percentage?: number; delaySeconds?: number; eligibleCount?: number; selectedCount?: number; affectedRoadIds?: number[]; originalRoadIds?: number[]; alternativeRoadIds?: number[]; extraDistanceMeters?: number; sourcePoints?: [number, number][]; entry?: MeteringEntry; intervalSeconds?: number; plannedVehiclesPerMinute?: number };
 export type DemandPreparation = { roadId: number; intersectionId: number; simulationTime: number; reason: string; candidates: Omit<SignalCandidate,"title"|"durations"|"reason"|"impact"|"intersectionId">[] };
 export type Observation = { simulationTime: number; approaches: Approach[]; currentStage: number | null; demand?: DemandStatus | null; metering?: MeteringStatus | null };
 export type ApproachSummary = { roadId: number; name: string; meanQueue: number; maxQueue: number; waitingVehicleSeconds: number; passedVehicles: number; endQueue: number; scope?: Approach["scope"] };

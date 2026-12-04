@@ -3,7 +3,7 @@ import type { WorkflowTask } from "./traffic-workflow";
 import type { CongestionResult } from "./congestion-executor";
 import { abstreetRuntime } from "./abstreet-runtime";
 import { completeGovernanceReport } from "./governance-reports";
-import { mitigationSteps, type MitigationContext, type Observation, type SignalCandidate, type SignalPlan, type TrialComparison, type MitigationKind, type DemandStatus, type MeteringEntry, type MeteringStatus } from "./mitigation";
+import { mitigationSteps, type MitigationContext, type Observation, type SignalCandidate, type SignalPlan, type TrialComparison, type MitigationKind, type DemandStatus, type MeteringEntry, type MeteringStatus, type SumoCriticalMoment, type SumoMitigationMeta } from "./mitigation";
 
 export type MitigationTask = WorkflowTask & {
   kind?: MitigationKind; outcome?: "advice_only"; demandStatus?: DemandStatus | null; demandPreviewId?: string;
@@ -13,6 +13,8 @@ export type MitigationTask = WorkflowTask & {
   advancedSeconds?: number; targetRoadId?: number; panelOpen: boolean; approvalVersion: number;
   diagnosisObservations?: Observation[];
   preset?: boolean;
+  engineMode?: "sumo" | "abstreet" | "preset"; sumoMeta?: SumoMitigationMeta;
+  sumoReplay?: { hops: number; criticalMoment: SumoCriticalMoment };
   sourceDetection?: CongestionResult;
   diagnosisStart?: { collectedAt: string; context: MitigationContext; metrics: unknown; state: Record<string, unknown> };
   originalPlan?: SignalPlan | null; baselineSamples?: Observation[]; candidateSamples?: Observation[];
@@ -70,10 +72,10 @@ export const mitigationStore = {
   },
   end(sessionId: string, id: string, status: "completed" | "failed" | "cancelled", message: string) {
     const task=this.get(sessionId); if(!task)return;
-    if (task.id !== id) return;
-    if (status === "failed" && message.includes("恢复失败")) recovery.add(`${sessionId}:${id}`);
+    if (task.id !== id || ["cancelled", "failed", "completed"].includes(task.status)) return;
+    if (task.engineMode !== "sumo" && status === "failed" && message.includes("恢复失败")) recovery.add(`${sessionId}:${id}`);
     const endedAt=Date.now();
-    this.update(sessionId,id,{status,message,endedAt,liveSignal:null,signalError:undefined,meteringStatus:status==="completed"?task.meteringStatus:null,meteringError:undefined,planApplied:status==="completed"?task.planApplied:false,previewStage:undefined,pauseRequested:false,observationPaused:false,roundDeadline:undefined,panelOpen:status!=="cancelled",calls:task.calls.map(c=>c.endedAt?c:{...c,endedAt,error:status==="completed"?undefined:message})});
+    this.update(sessionId,id,{status,message,endedAt,liveSignal:task.engineMode==="sumo" && status==="completed" && task.decision==="keep"?task.liveSignal:null,signalError:undefined,meteringStatus:status==="completed"?task.meteringStatus:null,meteringError:undefined,planApplied:status==="completed"?task.planApplied:false,previewStage:undefined,pauseRequested:false,observationPaused:false,roundDeadline:undefined,panelOpen:status!=="cancelled",calls:task.calls.map(c=>c.endedAt?c:{...c,endedAt,error:status==="completed"?undefined:message})});
     const finished=this.get(sessionId);
     if(finished?.id===id && status==="completed")completeGovernanceReport(finished);
   },
@@ -84,7 +86,7 @@ export const mitigationStore = {
       this.end(sessionId,task.id,"cancelled","任务已取消，真实仿真配时和时间未作修改。");
       return;
     }
-    this.update(sessionId,task.id,{status:"restoring",message});
+    if (task.engineMode !== "sumo") this.update(sessionId,task.id,{status:"restoring",message});
     window.dispatchEvent(new CustomEvent("traffic-cancel-mitigation",{detail:{sessionId,taskId:task.id}}));
     const pending=this.get(sessionId);
     if (pending?.id===task.id && pending.status==="restoring" && !pending.context && pending.calls.every(call=>call.kind==="mcp")) {

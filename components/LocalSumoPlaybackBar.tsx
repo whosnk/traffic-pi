@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   resolveLocalFramePair,
   type LocalSumoResult,
@@ -64,14 +64,6 @@ export function LocalSumoPlaybackBar({
     result.comparison.candidate,
     result.targetRoadId ?? undefined,
   );
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const elapsedSec = (result.elapsedMs / 1000).toFixed(2);
   const baseTarget = result.comparison.baseline.find(
@@ -216,7 +208,7 @@ export function LocalSumoPlaybackBar({
             onClick={onClose}
             aria-label="退出 SUMO 局部叠加"
           >
-            退出
+            ×
           </button>
         </div>
       </div>

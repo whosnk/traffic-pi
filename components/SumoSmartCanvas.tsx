@@ -27,6 +27,7 @@ import type {
   SumoMacroNetwork,
   SumoMicroGeometry,
 } from "@/lib/sumo-canvas-types";
+import type { LocalSumoFrame, LocalSumoResult, LocalSumoSubnetwork, SumoReplayJump, SumoTwinInspection } from "@/lib/local-sumo";
 import { mitigationStore, useMitigationTask } from "@/lib/mitigation-store";
 import { trafficResultStore } from "@/lib/traffic-results";
 import { summarizeComparisonKpis } from "@/lib/traffic-visuals";
@@ -41,15 +42,67 @@ const SCENARIO_OPTIONS = [
   { id: "four_intersections", label: "四交叉口 · 经典微观路网" },
 ] as const;
 
+type CanvasSolve = Omit<SumoCanvasSolveResult, "strategy"> & { strategy: LocalSumoResult["strategy"] };
+
+function projectTwin(subnetwork: LocalSumoSubnetwork, result: LocalSumoResult | null) {
+  const [x0, y0, x1, y1] = subnetwork.bounds;
+  // shortcut: the bridge exports local XY; use a schematic 渝中 anchor until the export supplies GPS bounds.
+  const [west, south, east, north] = subnetwork.gpsBounds ?? [106.514, 29.535, 106.591, 29.579];
+  const lat = (south + north) / 2, lon = (west + east) / 2;
+  let dy = 1 / 111320, dx = dy / Math.cos(lat * Math.PI / 180);
+  if (subnetwork.gpsBounds) {
+    dx = (east - west) / Math.max(1, x1 - x0);
+    dy = (north - south) / Math.max(1, y1 - y0);
+  } else {
+    const scale = Math.min(1, (east - west) / Math.max(dx * (x1 - x0), 1e-12), (north - south) / Math.max(dy * (y1 - y0), 1e-12));
+    dx *= scale; dy *= scale;
+  }
+  const project = (x: number, y: number): [number, number] => [lon + (x - (x0 + x1) / 2) * dx, lat - (y - (y0 + y1) / 2) * dy];
+  const [w, n] = project(x0, y0), [e, s] = project(x1, y1);
+  const centerNode = subnetwork.nodes.find(node => node.id === subnetwork.centerIntersectionId);
+  const center = centerNode ? project(centerNode.x, centerNode.y) : project((x0+x1)/2, (y0+y1)/2);
+  const scenarioId = "abstreet_chongqing";
+  const networkFingerprint = `${subnetwork.map}:${subnetwork.centerIntersectionId}:${subnetwork.hops}`;
+  const centerJunctionId = String(subnetwork.centerIntersectionId);
+  const macro: SumoMacroNetwork = {
+    ok: true, scenarioId, networkFingerprint, center,
+    scenarioName: "重庆渝中 · A/B Street 数字孪生", defaultCenterJunctionId: centerJunctionId,
+    crs: "WGS84", synthetic: !subnetwork.gpsBounds, zoom: 16, bounds: [w,s,e,n],
+    roads: { type: "FeatureCollection", features: subnetwork.roads.filter(road => road.centerPoints.length > 1).map(road => ({
+      type: "Feature", geometry: { type: "LineString", coordinates: road.centerPoints.map(([x,y]) => project(x,y)) },
+      properties: { edgeId: String(road.id), roadId: road.id, name: road.name, lanes: road.fwdLanes + road.backLanes, speedLimitMps: road.speedLimitMps, oneWay: !road.fwdLanes || !road.backLanes, roadType: "local", lengthMeters: road.lengthMeters, fromJunction: String(road.srcI), toJunction: String(road.dstI), congestion: Math.min(1, (road.fwdQueue + road.backQueue) / 20) },
+    })) },
+    junctions: subnetwork.nodes.map(node => { const [lon,lat] = project(node.x,node.y); return { id: String(node.id), lon, lat, signalized: node.signalized, degree: 0, name: `路口 ${node.id}` }; }),
+    buildings: { type: "FeatureCollection", features: [] },
+  };
+  if (!result) return { macro, solve: null };
+  const projectFrame = (frame: LocalSumoFrame): SumoCanvasFrame => ({
+    t: frame.t, s: frame.s,
+    v: frame.v.map(([x,y,angle,speed,role, , , , , id,vClass,braking], index) => [id ?? String(index), ...project(x,y), angle, speed, vClass ?? 0, (braking ? 1 : 0) | (role === "metered" ? 2 : 0) | (role === "rerouted" ? 8 : 0), "", 0]),
+    tlsCountdown: frame.tls?.map(([id,phase,remaining]) => [String(id),phase,remaining]) ?? [],
+    e: frame.q.map(([road,queue]) => [String(road),queue,0]),
+  });
+  const solve: CanvasSolve = {
+    ...result, schemaVersion: 2, scenarioId, networkFingerprint, centerJunctionId,
+    targetEdgeId: result.targetRoadId === null ? null : String(result.targetRoadId),
+    availableStrategies: [], signalsMeta: [],
+    subnetworkStats: { ...result.subnetworkStats, edgeCount: result.subnetworkStats.roadCount },
+    microGeometry: { center, bounds: macro.bounds, subnetworkEdgeIds: subnetwork.subnetworkRoadIds.map(String), junctionPolygons: [], lanes: [], turnArcs: [], stopLines: [] },
+    playback: { ...result.playback, baselineFrames: result.playback.baselineFrames.map(projectFrame), candidateFrames: result.playback.candidateFrames.map(projectFrame) },
+  };
+  return { macro, solve };
+}
+
 type PlaybackMode = "batch" | "live";
 
 type Props = {
   active: boolean;
+  twin?: SumoTwinInspection | null;
   sessionId: string | null;
   onViewResults: () => void;
 };
 
-export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
+export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Props) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -69,12 +122,15 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
     y1: number;
   } | null>(null);
 
-  const [macro, setMacro] = useState<SumoMacroNetwork | null>(null);
+  const [scenarioMacro, setMacro] = useState<SumoMacroNetwork | null>(null);
+  const projectedTwin = useMemo(() => twin ? projectTwin(twin.subnetwork, twin.result) : null, [twin]);
+  const macro = projectedTwin?.macro ?? scenarioMacro;
   const [macroLoading, setMacroLoading] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [zoomReadout, setZoomReadout] = useState(14.2);
 
-  const [solveResult, setSolveResult] = useState<SumoCanvasSolveResult | null>(null);
+  const [scenarioSolve, setSolveResult] = useState<SumoCanvasSolveResult | null>(null);
+  const solveResult = projectedTwin ? projectedTwin.solve : scenarioSolve;
   const [solving, setSolving] = useState(false);
   const [error, setError] = useState("");
 
@@ -102,7 +158,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
   const modeRef = useRef<PlaybackMode>("batch");
   const roundRef = useRef<"baseline" | "candidate">("candidate");
   const themeRef = useRef<SumoCanvasTheme>("dark");
-  const solveResultRef = useRef<SumoCanvasSolveResult | null>(null);
+  const solveResultRef = useRef<CanvasSolve | null>(null);
   const liveGeomRef = useRef<SumoMicroGeometry | null>(null);
   const livePrevRef = useRef<SumoCanvasFrame | null>(null);
   const liveCurrRef = useRef<SumoCanvasFrame | null>(null);
@@ -146,8 +202,49 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!twin) return;
+    void stopLiveSession();
+    setMode("batch");
+    setBoxSelectMode(false);
+    setPlaying(false);
+    setRound(twin.round);
+    clockRef.current = twin.tSec;
+    setClockSec(twin.tSec);
+  }, [twin, stopLiveSession]);
+
+  useEffect(() => {
+    const duration = twin?.result?.playback.durationSeconds;
+    if (!active || duration === undefined) return;
+    const jump = (event: Event) => {
+      const detail = (event as CustomEvent<SumoReplayJump>).detail;
+      if (!detail || (detail.taskId && detail.taskId !== twin?.taskId) || (detail.round !== "candidate" && detail.round !== "baseline")) return;
+      if (detail.tSec === undefined) {
+        detail.focus = false;
+        detail.tSec = clockRef.current;
+      }
+      const sec = detail.tSec;
+      if (!Number.isFinite(sec)) return;
+      clockRef.current = Math.max(0, Math.min(sec, duration));
+      setClockSec(clockRef.current);
+      setRound(detail.round);
+      setPlaying(false);
+      if (detail.focus !== false && projectedTwin) mapRef.current?.flyTo({ center: projectedTwin.macro.center, zoom: 18, duration: 450 });
+    };
+    // Resolve a round-only jump against the visible playhead before the background map receives it.
+    window.addEventListener("traffic-sumo-replay-jump", jump, true);
+    return () => window.removeEventListener("traffic-sumo-replay-jump", jump, true);
+  }, [active, twin, projectedTwin]);
+
+  useEffect(() => {
+    if (active && twin?.result) window.dispatchEvent(new CustomEvent<SumoReplayJump>("traffic-sumo-replay-position", {
+      detail: { round, tSec: clockRef.current, taskId: twin.taskId },
+    }));
+  }, [active, twin, round, clockSec]);
+
   // Load macro network when scenario changes
   useEffect(() => {
+    if (twin) { setMacroLoading(false); return; }
     let cancelled = false;
     const controller = new AbortController();
     setMacroLoading(true);
@@ -176,7 +273,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
       cancelled = true;
       controller.abort();
     };
-  }, [scenarioId, stopLiveSession]);
+  }, [scenarioId, stopLiveSession, twin]);
 
   // Helper to apply/refresh all vector layers onto MapLibre instance
   const syncMapLayers = useCallback(
@@ -439,6 +536,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
       overrideStrategy?: SumoCanvasStrategy;
       overrideHops?: 1 | 2 | 3;
     }) => {
+      if (twin) return;
       await stopLiveSession();
       setMode("batch");
       setSolving(true);
@@ -581,7 +679,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
         setSolving(false);
       }
     },
-    [hops, pitch25d, scenarioId, sessionId, stopLiveSession, strategy],
+    [hops, pitch25d, scenarioId, sessionId, stopLiveSession, strategy, twin],
   );
 
   const runSolveRef = useRef(runSolve);
@@ -748,7 +846,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     syncMapLayers(map, macro, activeMicroGeometry, theme, showBuildings);
-    if (macro?.bounds && !activeMicroGeometry) {
+    if (macro?.bounds && (twin || !activeMicroGeometry)) {
       map.fitBounds(
         [
           [macro.bounds[0], macro.bounds[1]],
@@ -757,7 +855,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
         { padding: 36, pitch: pitch25d ? 48 : 0, duration: 500 },
       );
     }
-  }, [macro, activeMicroGeometry, mapReady, syncMapLayers, theme, showBuildings, pitch25d]);
+  }, [macro, activeMicroGeometry, mapReady, syncMapLayers, theme, showBuildings, pitch25d, twin]);
 
   // Resize map when workspace pane becomes visible
   useEffect(() => {
@@ -1112,6 +1210,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
       <header className={styles.toolbar}>
         <div className={styles.group}>
           <span className={styles.badge}>⚡ MapLibre × libsumo 60 FPS</span>
+          {twin ? <span>重庆渝中 · {twin.subnetwork.hops}跳同源子网</span> : <>
           <select
             className={styles.select}
             aria-label="选择 SUMO 场景"
@@ -1177,6 +1276,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
           >
             {boxSelectMode ? "取消框选" : "框选子区"}
           </button>
+          </>}
         </div>
 
         <div className={styles.group}>
@@ -1290,9 +1390,10 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
             <span>
               {solveResult
                 ? `${solveResult.targetRoadName} · ${solveResult.subnetworkStats.nodeCount}路口/${solveResult.subnetworkStats.edgeCount}路段 · 求解 ${(solveResult.elapsedMs / 1000).toFixed(2)}s${solveResult.subnetworkStats.cacheHit ? " (缓存)" : ""}`
-                : "点击地图任意路口或道路启动 1–3 秒局部精仿"}
+                : twin ? "A/B Street 快照子网 · 等待载入同源双轮回放" : "点击地图任意路口或道路启动 1–3 秒局部精仿"}
             </span>
           </div>
+          {twin && !twin.subnetwork.gpsBounds && <div className={styles.hudPill}>局部坐标示意 · 非测绘定位</div>}
           {boxSelectMode && (
             <div className={styles.hudPill}>
               <span>拖拽矩形框选局部仿真子区（松开鼠标自动求解）</span>
@@ -1333,7 +1434,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
                   type="button"
                   className={styles.btn}
                   aria-pressed={mode === "live"}
-                  disabled={solving}
+                  disabled={solving || !!twin}
                   onClick={() => void handleStartLive()}
                 >
                   ● 实时步进 (libsumo)
@@ -1362,7 +1463,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
                     aria-pressed={round === "candidate"}
                     onClick={() => setRound("candidate")}
                   >
-                    {solveResult.strategy === "signal_timing" ? "信号优化方案" : "入口控流方案"}
+                    {twin ? "治理方案回放" : solveResult.strategy === "signal_timing" ? "信号优化方案" : "入口控流方案"}
                   </button>
                 </div>
               )}
@@ -1483,7 +1584,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults }: Props) {
       </div>
 
       {/* Seamless portal into existing right-hand MitigationPanel + SignalControlDetails */}
-      {canvasMitigation && (
+      {active && !twin && canvasMitigation && (
         <MitigationPanel
           task={canvasMitigation}
           onTarget={async () => {}}
