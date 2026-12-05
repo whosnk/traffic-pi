@@ -1,6 +1,6 @@
 import { screenCongestion } from "./congestion";
 import type { CongestionResult } from "./congestion-executor";
-import { computeCriticalMoment, runLocalSumoSolve, type LocalSumoResult, type LocalSumoSubnetwork } from "./local-sumo";
+import { computeCriticalMoment, runLocalSumoSolve, type LocalSumoResult, type LocalSumoSubnetwork, type SubnetworkIntersectionOverlay } from "./local-sumo";
 import type { MitigationContext, Observation, SignalCandidate, SumoCriticalMoment, SumoMitigationMeta } from "./mitigation";
 import { mitigationStore, type MitigationTask } from "./mitigation-store";
 import type { LocalSumoCouplingSummary, SubnetworkTrace } from "./subnetwork-trace";
@@ -11,6 +11,7 @@ type ScreenInput = Omit<SolveInput, "strategy" | "candidateSignalDurations">;
 type ScreenResult = Pick<SumoMitigationMeta, "hops" | "runCount" | "equivalentSimSeconds" | "subnetworkStats" | "attribution" | "models" | "matrix"> & {
   ok: true; engine: "sumo-libsumo-screener"; elapsedMs: number; baselineContext: MitigationContext;
   baselineSamples: Observation[]; coupling?: LocalSumoCouplingSummary; candidates: SignalCandidate[];
+  subnetworkIntersections?: SubnetworkIntersectionOverlay[];
 };
 type Snapshot = { subnetwork: LocalSumoSubnetwork; trace?: SubnetworkTrace };
 type Host = {
@@ -20,6 +21,7 @@ type Host = {
   screenSubnetwork?: (input: ScreenInput) => Promise<ScreenResult>;
   solveSubnetwork?: typeof runLocalSumoSolve;
   onSpotlightSubnetwork(subnetwork: LocalSumoSubnetwork | null, signal?: AbortSignal): void | Promise<void>;
+  onScreenedIntersections(intersections: SubnetworkIntersectionOverlay[] | undefined): void;
   onPlaybackReady(solved: LocalSumoResult, subnetwork: LocalSumoSubnetwork, criticalMoment: SumoCriticalMoment): void;
   onFinalize(choice: "keep" | "restore", context: { task: MitigationTask; solved: LocalSumoResult; subnetwork: LocalSumoSubnetwork; params: SumoTuningParams }): Promise<void>;
 };
@@ -127,7 +129,10 @@ export class SumoMitigationExecutor {
           trial.input = input;
           await this.host.raw("highlight_roads", { roads: [{ roadId, level: "critical" }] }, requestSignal);
           await this.host.onSpotlightSubnetwork(snapshot.subnetwork, requestSignal);
-          return (this.host.screenSubnetwork ?? screenSubnetwork)({ ...input, signal: requestSignal });
+          const screened = await (this.host.screenSubnetwork ?? screenSubnetwork)({ ...input, signal: requestSignal });
+          requestSignal.throwIfAborted();
+          this.host.onScreenedIntersections(screened.subnetworkIntersections);
+          return screened;
         };
         stage(1, "全城态势已冻结 · 正在由 libsumo 执行反事实病因剥离与 Krauss×IDM 鲁棒性快筛…");
         let screened = await screen();

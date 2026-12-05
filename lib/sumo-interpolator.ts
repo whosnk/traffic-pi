@@ -193,8 +193,11 @@ export function interpolateVehicles(
         if (sB >= sA && sB <= len * 1.05) {
           const sInterp = sA + (sB - sA) * alpha;
           const sampled = samplePolyline(poly, sInterp / len);
-          lon = sampled.lon;
-          lat = sampled.lat;
+          const start = samplePolyline(poly, sA / len);
+          const end = samplePolyline(poly, sB / len);
+          // SUMO lane position can measure the bumper while frame XY measures the vehicle center.
+          lon += sampled.lon - (start.lon + (end.lon - start.lon) * alpha);
+          lat += sampled.lat - (start.lat + (end.lat - start.lat) * alpha);
           headingDeg = sampled.headingDeg;
         }
       }

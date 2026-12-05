@@ -168,7 +168,7 @@ def screen(payload: dict) -> dict:
         workdir = Path(tmp)
         resolved = solver.signals.resolve_junction_signal_types(subnetwork, signal_store, auto_guess)
         net_path, edge_meta = solver._build_local_network(subnetwork, workdir, resolved)
-        net = solver.sumolib.net.readNet(str(net_path), withPrograms=True)
+        net = solver.sumolib.net.readNet(str(net_path), withPrograms=True, withInternal=True)
         tll_path, applied = solver.signals.validate_and_compile_tll_xml(net, edge_meta, resolved, workdir)
         if tll_path:
             solver.sumolib.net.readNet(str(tll_path), net=net, withPrograms=True)
@@ -383,8 +383,9 @@ def screen(payload: dict) -> dict:
         return dict(ok=True, engine="sumo-libsumo-screener", elapsedMs=round((time.perf_counter() - t0) * 1000, 1),
                     runCount=run_count, equivalentSimSeconds=run_count * duration, hops=scope["hops"],
                     centerIntersectionId=center, targetRoadId=target, targetRoadName=target_name,
+                    subnetworkIntersections=solver._extract_subnetwork_intersections(net, subnetwork, center, tls_ids, edge_meta),
                     subnetworkStats=dict(nodeCount=len(subnetwork["nodes"]), roadCount=len(subnetwork["roads"]),
-                                         compiledEdgeCount=len(net.getEdges()), signalizedJunctions=len(tls_ids), plannedTrips=planned),
+                                         compiledEdgeCount=sum(not e.isSpecial() for e in net.getEdges()), signalizedJunctions=len(tls_ids), plannedTrips=planned),
                     baselineContext=context, baselineSamples=baseline_samples, coupling=coupling,
                     attribution=attribution, models=models, matrix=matrix, candidates=candidates)
 

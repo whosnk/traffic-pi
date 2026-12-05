@@ -242,30 +242,14 @@ export function AppShell() {
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const handleOpenTrafficWorkspace = useCallback(() => {
     setTrafficWorkspaceOpen(true);
-    setSidebarOpen(false);
-    setRightPanelOpen(false);
   }, []);
   const detection = useCongestionTask(selectedSession?.id ?? null);
   const mitigation = useMitigationTask(selectedSession?.id ?? null);
   const openedMitigation = useRef("");
-  const mitigationLayout = useRef<{id:string;sessionId:string;chat:boolean;results:boolean}|null>(null);
-  const mitigationPanel = useRef(false);
-  useEffect(() => {
-    const active=mitigation && !mitigation.preset && ["running","awaiting_selection","awaiting_decision","restoring"].includes(mitigation.status);
-    if(mitigationLayout.current && (!active || mitigationLayout.current.id!==mitigation?.id || mitigationLayout.current.sessionId!==mitigation?.sessionId)) {
-      setTrafficChatOpen(mitigationLayout.current.chat);setTrafficResultsOpen(mitigationLayout.current.results);
-      mitigationLayout.current=null;
-    }
-    if(active && !mitigationLayout.current) {
-      mitigationLayout.current={id:mitigation.id,sessionId:mitigation.sessionId,chat:trafficChatOpen,results:trafficResultsOpen};
-      setTrafficChatOpen(false);setTrafficResultsOpen(true);
-    }
-    if(mitigation?.panelOpen && !mitigation.preset && !mitigationPanel.current && active) {
-      setTrafficResultsOpen(true);
-      if(window.matchMedia("(max-width: 960px)").matches)setTrafficChatOpen(false);
-    }
-    mitigationPanel.current=!!mitigation?.panelOpen;
-  },[mitigation,trafficChatOpen,trafficResultsOpen]);
+  const attentionLabel = trafficResultsOpen ? undefined
+    : mitigation?.status === "awaiting_selection" ? "待选方案"
+    : mitigation?.status === "awaiting_decision" ? "待决策"
+    : mitigation?.status === "running" ? "推演中" : undefined;
   useEffect(() => {
     if (mitigation?.status === "running" && openedMitigation.current !== mitigation.id) {
       openedMitigation.current = mitigation.id;
@@ -292,7 +276,7 @@ export function AppShell() {
       geoSceneStore.markSeen(selectedSession.id, geoScene.revision);
     }
   }, [handleOpenTrafficWorkspace, selectedSession, geoScene]);
-  const handleTrafficMode = useCallback((mode: TrafficView | "conversation", preserveResults = false) => {
+  const handleTrafficMode = useCallback((mode: TrafficView | "conversation") => {
     if (mode === "conversation") { setTrafficWorkspaceOpen(false); setRightPanelOpen(false); }
     else {
       if ((mode === "abstreet" || mode === "sumo") && mode !== trafficScenarioEngine) {
@@ -301,9 +285,10 @@ export function AppShell() {
       }
       if (mode === "abstreet" || mode === "sumo") setTrafficScenarioEngine(mode);
       setTrafficView(mode); handleOpenTrafficWorkspace();
-      const narrow = window.matchMedia("(max-width: 960px)").matches;
-      if (narrow) setTrafficChatOpen(false);
-      if (!preserveResults || narrow) setTrafficResultsOpen(mode === "gis" && !narrow);
+      if (window.matchMedia("(max-width: 960px)").matches) {
+        setTrafficChatOpen(false);
+        setTrafficResultsOpen(false);
+      }
     }
     return true;
   }, [handleOpenTrafficWorkspace, trafficScenarioEngine, trafficAgentBusy, selectedSession, runningSessionIds]);
@@ -317,7 +302,7 @@ export function AppShell() {
     }
   }, [selectedSession, handleTrafficMode]);
   const handleFocusCongestionRoad = useCallback((roadId: number, result: CongestionResult) => {
-    if (!handleTrafficMode("abstreet", true)) return;
+    if (!handleTrafficMode("abstreet")) return;
     window.dispatchEvent(new CustomEvent("traffic-focus-road", { detail: { sessionId: selectedSession?.id, roadId, result } }));
   }, [handleTrafficMode, selectedSession?.id]);
   const toggleTrafficChat = () => {
@@ -2191,7 +2176,6 @@ export function AppShell() {
           <div><strong>交通智能体</strong><span>{selectedSession?.name ?? "场景分析与方案讨论"}</span></div>
           {trafficWorkspaceOpen ? <button type="button" onClick={toggleTrafficChat} aria-label="收起对话">收起</button> : <button type="button" onClick={handleOpenTrafficWorkspace} aria-controls="traffic-workspace" aria-expanded={trafficWorkspaceOpen}>交通工作区</button>}
         </div>
-        {geoSceneUnread && <div className="traffic-result-notice" role="status"><span>GIS 有新结果</span><button type="button" onClick={handleViewGeoResult}>查看结果</button></div>}
         {/* Top bar with sidebar toggle */}
         <div ref={topBarRef} style={{ flexShrink: 0, background: "var(--bg-panel)" }}>
         <div style={{ display: "flex", alignItems: "center", position: "relative", borderBottom: "1px solid var(--border)", height: "calc(36px + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)" }}>
@@ -2606,6 +2590,7 @@ export function AppShell() {
 
         {/* Chat content */}
         <div style={{ flex: 1, overflow: "hidden", position: "relative" }}>
+          {geoSceneUnread && <div className="traffic-result-notice" role="status"><span>GIS 有新结果</span><button type="button" onClick={handleViewGeoResult}>查看结果</button></div>}
           {showChat ? (
             <ChatWindow
               key={sessionKey}
@@ -2710,9 +2695,11 @@ export function AppShell() {
         unread={geoSceneUnread}
         focusRequest={geoFocusRequest.sessionId === selectedSession?.id ? geoFocusRequest.token : 0}
         onViewResult={handleViewGeoResult}
+        onBrowseCanvas={() => handleTrafficMode("smart-canvas")}
         onClose={() => setTrafficWorkspaceOpen(false)}
         chatOpen={trafficChatOpen}
         resultsOpen={trafficResultsOpen}
+        attentionLabel={attentionLabel}
         onToggleChat={toggleTrafficChat}
         onToggleResults={toggleTrafficResults}
         historical={Boolean(selectedGeoResult)}

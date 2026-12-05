@@ -18,9 +18,10 @@ import sumo
 import sumolib
 
 if __package__:
-    from . import signals, trace_adapter
+    from . import geometry, signals, trace_adapter
     from .params import load_params_store, normalize_params
 else:
+    import geometry
     import signals
     import trace_adapter
     from params import load_params_store, normalize_params
@@ -198,6 +199,45 @@ def _build_local_network(subnetwork: dict[str, Any], workdir: Path,
         raise RuntimeError(f"netconvert 编译局部路网失败: {(proc.stderr or proc.stdout).strip()[:400]}")
     _sanitize_default_tls_phases(net_path)
     return net_path, edge_meta
+
+
+def _extract_subnetwork_intersections(net, subnetwork, center_i, tls_ids, edge_meta):
+    def project(points):
+        return [[round(x, 2), round(-y, 2)] for x, y in points]
+
+    incident = defaultdict(set)
+    turning_arcs = defaultdict(list)
+    for edge in net.getEdges():
+        if edge.getID() in edge_meta:
+            road_id = edge_meta[edge.getID()]['roadId']
+            incident[edge.getFromNode().getID()].add(road_id)
+            incident[edge.getToNode().getID()].add(road_id)
+        elif edge.getFunction() == "internal" and edge.getID().startswith(":n_"):
+            node_id = edge.getID()[1:].rsplit("_", 1)[0]
+            for lane in edge.getLanes():
+                shape = lane.getShape()
+                length = sumolib.geomhelper.polyLength(shape)
+                if length > 0.1:
+                    inset = 2.0 if length > 7 else length * 0.12
+                    _, middle, _ = sumolib.geomhelper.splitPolygonAtLengths2D(shape, [inset, length - inset])
+                    turning_arcs[node_id].append(project(middle))
+
+    intersections = []
+    for item in subnetwork["nodes"]:
+        nid = int(item["id"])
+        node_id = f"n_{nid}"
+        if not net.hasNode(node_id) or (nid != center_i and node_id not in tls_ids and len(incident[node_id]) < 3):
+            continue
+        node = net.getNode(node_id)
+        cx, cy = node.getCoord()
+        shape = node.getShape()
+        if len(shape) < 3:
+            shape = [(cx + 5.5 * math.cos(i * math.pi / 4), cy + 5.5 * math.sin(i * math.pi / 4))
+                     for i in range(8)]
+        intersections.append(dict(id=nid, center=project([(cx, cy)])[0], polygon=project(shape),
+                                  turningArcs=turning_arcs[node_id], control="signal" if node_id in tls_ids else "priority",
+                                  isCenter=nid == center_i))
+    return intersections
 
 
 def _sanitize_default_tls_phases(net_path: Path) -> None:
@@ -1037,7 +1077,7 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
         workdir = Path(tmp)
         resolved_signals = signals.resolve_junction_signal_types(subnetwork, signal_store, auto_guess)
         net_path, edge_meta = _build_local_network(subnetwork, workdir, resolved_signals)
-        net = sumolib.net.readNet(str(net_path), withPrograms=True)
+        net = sumolib.net.readNet(str(net_path), withPrograms=True, withInternal=True)
         tll_path, applied_signals = signals.validate_and_compile_tll_xml(net, edge_meta, resolved_signals, workdir)
         if tll_path:
             sumolib.net.readNet(str(tll_path), net=net, withPrograms=True)
@@ -1292,6 +1332,11 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
             "impact": f"基于 A/B Street 导出的 {hops} 跳局部路网在 libsumo 中完成同起点双轮验证；边界之外路网未仿真。",
         }
 
+        projector = geometry.GeoProjector(net, subnetwork=subnetwork)
+        edge_id_to_road_id = {eid: meta["roadId"] for eid, meta in edge_meta.items() if net.hasEdge(eid)}
+        canvas_micro = geometry.extract_micro_geometry(net, projector, edge_id_to_road_id)
+        state_indices = {link: i for i, link in enumerate(signal_link_map)}
+
         return {
             "ok": True,
             "engine": "sumo-libsumo",
@@ -1303,6 +1348,14 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
             "targetRoadId": target_road_id,
             "targetRoadName": subnetwork.get("targetRoadName") or f"道路 {target_road_id}",
             "subnetworkRoadIds": subnetwork.get("subnetworkRoadIds") or [],
+            "subnetworkIntersections": _extract_subnetwork_intersections(net, subnetwork, center_i, tls_ids, edge_meta),
+            "canvasMicroGeometry": canvas_micro,
+            "canvasSignalsMeta": geometry.extract_signals_meta(net),
+            "canvasBuildings": geometry.generate_context_buildings(net, projector),
+            "canvasCenter": canvas_micro["center"],
+            "canvasProjection": projector.abstreet_projection,
+            "canvasStopLineStateIndices": [state_indices.get((line["tlsId"], line["linkIndex"]), -1)
+                                           for line in canvas_micro["stopLines"]],
             "strategy": active_strategy,
             "strategyTitle": strategy_title,
             "strategyDescription": strategy_note or strategy_title,

@@ -72,8 +72,7 @@ function drawLaneGuideArrows(
   pxPerMeter: number,
   theme: SumoCanvasTheme,
 ) {
-  if (pxPerMeter < 2.2) return;
-  const bearingRad = (map.getBearing() * Math.PI) / 180;
+  if (pxPerMeter < 0.3) return;
   ctx.save();
   ctx.strokeStyle =
     theme === "dark" ? "rgba(226, 238, 255, 0.55)" : "rgba(255, 255, 255, 0.85)";
@@ -82,7 +81,7 @@ function drawLaneGuideArrows(
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  const arrowScale = Math.max(4, Math.min(12, pxPerMeter * 1.45));
+  const arrowScale = Math.max(2.5, Math.min(12, pxPerMeter * 1.45));
 
   for (const lane of micro.lanes) {
     if (!lane.arrows.length || lane.coords.length < 2) continue;
@@ -106,8 +105,6 @@ function drawLaneGuideArrows(
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);
-    // Keep unused bearing reference avoided
-    void bearingRad;
 
     const hasStraight = lane.arrows.some((a) => a === "s");
     const hasLeft = lane.arrows.some((a) => a === "l" || a === "L");
@@ -242,7 +239,7 @@ function drawJunctionPulsesAndCountdowns(
   }
 
   // Micro junction signal countdown badges
-  if (zoom >= 15.8 && frame.tlsCountdown.length > 0) {
+  if (zoom >= 15.2 && frame.tlsCountdown.length > 0) {
     const jMap = new Map(micro.junctionPolygons.map((j) => [j.id, j]));
     ctx.save();
     ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -427,7 +424,6 @@ export function drawSumoVehicleOverlay({
   if (!microGeometry) return;
 
   const zoom = map.getZoom();
-  const bearingDeg = map.getBearing();
   const pxPerMeter = estimatePixelsPerMeter(
     map,
     microGeometry.center[0],
@@ -435,7 +431,7 @@ export function drawSumoVehicleOverlay({
   );
 
   // 1. Microscopic lane directional arrows
-  if (zoom >= 16.5) {
+  if (zoom >= 15.2) {
     drawLaneGuideArrows(ctx, map, microGeometry, pxPerMeter, theme);
   }
 
@@ -454,9 +450,11 @@ export function drawSumoVehicleOverlay({
     ) {
       continue;
     }
-    // SUMO headingDeg: 0=North, 90=East. Canvas +X is East (-90 deg from North).
-    const screenDeg = v.headingDeg - bearingDeg - 90;
-    const rotRad = (screenDeg * Math.PI) / 180;
+    // Project both points so the vehicle also follows the road under pitch and bearing.
+    const heading = v.headingDeg * Math.PI / 180;
+    const ahead = map.project([v.lon + Math.sin(heading) * 0.00003 / Math.cos(v.lat * Math.PI / 180),
+      v.lat + Math.cos(heading) * 0.00003]);
+    const rotRad = Math.atan2(ahead.y - pt.y, ahead.x - pt.x);
     drawDetailedVehicle(ctx, v, pt.x, pt.y, rotRad, pxPerMeter, zoom, theme);
   }
 

@@ -6,6 +6,7 @@ import type {
 } from "./sumo-signals";
 import type { SumoParamStrategy, SumoTuningParams } from "./sumo-params";
 import type { LocalSumoCouplingSummary, SubnetworkTrace } from "./subnetwork-trace";
+import type { SumoCanvasFrame, SumoMacroNetwork, SumoMicroGeometry, SumoSignalMeta } from "./sumo-canvas-types";
 
 export type LocalSumoStrategy = SumoParamStrategy;
 
@@ -80,11 +81,40 @@ export type LocalSumoFrame = {
   tls?: [number, number, number, number][];
 };
 
+export function projectLocalSumoCanvasFrame(
+  frame: LocalSumoFrame,
+  project: (x: number, y: number) => [number, number],
+  lengths: Map<string, number>,
+  stopLineStateIndices?: number[],
+): SumoCanvasFrame {
+  return {
+    t: frame.t,
+    s: stopLineStateIndices?.map(index => frame.s[index] ?? "r").join("") ?? frame.s,
+    v: frame.v.map(([x, y, angle, speed, role, rid, dir, laneIdx, frac, id, vClass, braking], index) => {
+      const laneId = rid != null && dir ? `r_${rid}_${dir}_${laneIdx ?? 0}` : "";
+      return [id ?? String(index), ...project(x, y), ((angle + 90) % 360 + 360) % 360, speed, vClass ?? 0,
+        (braking ? 1 : 0) | (role === "metered" ? 2 : 0) | (role === "rerouted" ? 8 : 0),
+        laneId, (frac ?? 0) * (lengths.get(laneId) ?? 0)];
+    }),
+    tlsCountdown: frame.tls?.map(([id, phase, remaining]) => [`n_${id}`, phase, remaining]) ?? [],
+    e: frame.q.flatMap(([road, queue]): SumoCanvasFrame["e"] => [[`r_${road}_f`, queue, 0], [`r_${road}_b`, queue, 0]]),
+  };
+}
+
 export type LocalSumoSignalMeta = {
   tlsId: string;
   intersectionId: number;
   cycleSeconds: number;
   phaseCount: number;
+};
+
+export type SubnetworkIntersectionOverlay = {
+  id: number;
+  center: [number, number];
+  polygon: [number, number][];
+  turningArcs: [number, number][][];
+  control: "signal" | "priority";
+  isCenter: boolean;
 };
 
 export type LocalSumoResult = {
@@ -96,6 +126,13 @@ export type LocalSumoResult = {
   targetRoadId: number | null;
   targetRoadName: string;
   subnetworkRoadIds: number[];
+  subnetworkIntersections?: SubnetworkIntersectionOverlay[];
+  canvasMicroGeometry?: SumoMicroGeometry;
+  canvasSignalsMeta?: SumoSignalMeta[];
+  canvasBuildings?: SumoMacroNetwork["buildings"];
+  canvasCenter?: [number, number];
+  canvasProjection?: { x0: number; y0: number; lon: number; lat: number; dx: number; dy: number };
+  canvasStopLineStateIndices?: number[];
   strategy: "signal_timing" | "entrance_metering" | "reroute" | "incident_closure";
   strategyTitle: string;
   strategyDescription: string;

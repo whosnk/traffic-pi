@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { SubnetworkIntersectionOverlay } from "@/lib/local-sumo";
 import type { SumoSignalSource } from "@/lib/sumo-signals";
 import styles from "./AbstreetSignalMarkers.module.css";
 
@@ -83,20 +84,21 @@ function ringArcColor(light: "G" | "y" | "r"): string {
 /**
  * Pure High-DPI Canvas overlay synchronized to A/B Street's 2D orthographic camera.
  * - Zero DOM <button> elements -> immune to global/workspace CSS button boxes.
- * - Zero idle map clutter when browsing; renders ONLY active SUMO stop-line bars,
- *   sleek micro countdown gauges, and a subtle halo on a user-selected intersection.
+ * - Draws SUMO junctions below live signal indicators and the selection halo.
  */
 export function AbstreetSignalMarkers({
   camera,
   viewport,
   markers,
   liveStopBars = [],
+  subnetworkIntersections,
   selectedIntersectionId,
 }: {
   camera: AbstreetCamera | null;
   viewport: { width: number; height: number };
   markers: AbstreetSignalMarkerItem[];
   liveStopBars?: AbstreetStopBarItem[];
+  subnetworkIntersections?: SubnetworkIntersectionOverlay[];
   selectedIntersectionId: number | null;
   onSelectIntersection?: (id: number) => void;
 }) {
@@ -108,9 +110,10 @@ export function AbstreetSignalMarkers({
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.round(viewport.width));
     const h = Math.max(1, Math.round(viewport.height));
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+    const pixelWidth = Math.round(w * dpr), pixelHeight = Math.round(h * dpr);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
     }
 
     const ctx = canvas.getContext("2d");
@@ -119,6 +122,57 @@ export function AbstreetSignalMarkers({
     ctx.clearRect(0, 0, w, h);
 
     if (!camera) return;
+
+    if (subnetworkIntersections?.length) {
+      const liveRingIds = new Set(markers.filter(marker => marker.livePhaseIdx !== undefined).map(marker => marker.id));
+      const tracePath = (points: [number, number][]) => points.forEach(([x, y], i) => {
+        const p = projectAbstreetPoint({ x, y }, camera, viewport);
+        if (!p) return;
+        if (i === 0) ctx.moveTo(p.left, p.top);
+        else ctx.lineTo(p.left, p.top);
+      });
+
+      ctx.save();
+      ctx.font = "9.5px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const { id, center: [x, y], polygon, turningArcs, control } of subnetworkIntersections) {
+        const p = projectAbstreetPoint({ x, y }, camera, viewport);
+        if (!p) continue;
+        const inset = polygon.map(([px, py]): [number, number] => [x + (px - x) * 0.88, y + (py - y) * 0.88]);
+        const radius = Math.max(1, Math.min(...inset.map(([px, py]) => Math.hypot(px - x, py - y))) * camera.zoom * 0.75);
+        const feather = ctx.createRadialGradient(p.left, p.top, 0, p.left, p.top, radius);
+        feather.addColorStop(0, "rgba(15, 23, 42, 0.24)");
+        feather.addColorStop(1, "rgba(15, 23, 42, 0)");
+        ctx.beginPath();
+        tracePath(inset);
+        ctx.closePath();
+        ctx.fillStyle = feather;
+        ctx.fill();
+
+        if (camera.zoom >= 1.3 && turningArcs.length) {
+          ctx.save();
+          ctx.beginPath();
+          turningArcs.forEach(tracePath);
+          ctx.strokeStyle = "rgba(226, 232, 240, 0.44)";
+          ctx.setLineDash([3.5, 4]);
+          ctx.lineWidth = 1.15;
+          ctx.lineCap = "round";
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (control === "signal" && camera.zoom >= 1.7 && !liveRingIds.has(id)) {
+          ctx.beginPath();
+          ctx.roundRect(p.left - 13, p.top - 6, 26, 12, 6);
+          ctx.fillStyle = "rgba(6, 47, 36, 0.78)";
+          ctx.fill();
+          ctx.fillStyle = "#a7f3d0";
+          ctx.fillText("信控", p.left, p.top + 0.5);
+        }
+      }
+      ctx.restore();
+    }
 
     // 1. Crisp single-layer rounded stop-line light bars during SUMO playback
     if (liveStopBars.length > 0 && camera.zoom >= 0.65) {
@@ -224,7 +278,7 @@ export function AbstreetSignalMarkers({
         ctx.restore();
       }
     }
-  }, [camera, viewport, markers, liveStopBars, selectedIntersectionId]);
+  }, [camera, viewport, markers, liveStopBars, subnetworkIntersections, selectedIntersectionId]);
 
   return <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />;
 }

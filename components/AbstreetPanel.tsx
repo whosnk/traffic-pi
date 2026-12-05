@@ -44,6 +44,7 @@ import {
   type LocalSumoResult,
   type LocalSumoStrategy,
   type LocalSumoSubnetwork,
+  type SubnetworkIntersectionOverlay,
   type SumoTwinInspection,
   type SumoReplayJump,
 } from "@/lib/local-sumo";
@@ -67,6 +68,12 @@ type ViewState = { width: number; height: number; moving: boolean; anchor?: { x:
 export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId, scenarioRequestNonce, onViewResults, onInspectTwin, onTwinUpdate, showMitigation = open, agentBusy = false }: { onInspectTwin?: (twin: SumoTwinInspection) => void; onTwinUpdate?: (twin: SumoTwinInspection | null) => void; showMitigation?: boolean; open: boolean; receiving: boolean; sessionId: string | null; requestedScenarioId?: string | null; scenarioRequestNonce?: number; onViewResults: () => void; agentBusy?: boolean }) {
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
+  const temporaryNotice = error.startsWith("治理任务进行中") || error.startsWith("当前存在未完成的治理任务");
+  useEffect(() => {
+    if (!temporaryNotice) return;
+    const timeout = window.setTimeout(() => setError(""), 3500);
+    return () => window.clearTimeout(timeout);
+  }, [error, temporaryNotice]);
   const runtime = useAbstreetRuntime();
   const sceneConfig = abstreetScenarios.find(item => item.id === (!runtime.runId && requestedScenarioId ? requestedScenarioId : runtime.scenarioId)) ?? abstreetScenarios[0];
   const [fullInitialization,setFullInitialization]=useState(false);
@@ -99,6 +106,8 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
   const [selectedObject,setSelectedObject]=useState<SelectedSimulationObject|null>(null);
   const [sumoSubnetwork, setSumoSubnetwork] = useState<LocalSumoSubnetwork | null>(null);
   const [localSumo, setLocalSumo] = useState<LocalSumoResult | null>(null);
+  const [screenedIntersections, setScreenedIntersections] = useState<SubnetworkIntersectionOverlay[]>();
+  const subnetworkIntersections = localSumo ? localSumo.subnetworkIntersections : screenedIntersections;
   const localSumoRef = useRef<LocalSumoResult | null>(null);
   const replayTaskId = useRef<string | undefined>(undefined);
   const lastClosedSumoRef = useRef<{ taskId: string; result: LocalSumoResult; subnetwork: LocalSumoSubnetwork; round: SumoReplayJump["round"]; tSec: number } | null>(null);
@@ -312,6 +321,7 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
     setLocalSumo(null);
     localSumoRef.current = null;
     setSumoSubnetwork(null);
+    setScreenedIntersections(undefined);
     sumoClockRef.current = 0;
     setSumoClockSec(0);
     void rawRequest.current("clear_sumo_overlay").catch(() => {});
@@ -953,6 +963,7 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
       setLocalSumo(null);
       localSumoRef.current = null;
       setSumoSubnetwork(subnetwork);
+      setScreenedIntersections(undefined);
       const { subnetworkRoadIds, targetRoadId, centerIntersectionId } = subnetwork;
       await rawRequest.current("set_sumo_overlay_frame", { subnetworkRoadIds, targetRoadId, centerIntersectionId, vehicles: [], signals: [], label: `Twin Spotlight · ${subnetwork.hops}跳静态沙盘` }, signal);
       if (taskAutoFollow.current) {
@@ -961,6 +972,7 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
         setFollowing(true);
       }
     },
+    onScreenedIntersections: setScreenedIntersections,
     onPlaybackReady: (solved, subnetwork) => {
       lastSumoTarget.current = { roadId: subnetwork.targetRoadId ?? undefined, intersectionId: subnetwork.centerIntersectionId, hops: subnetwork.hops as 1 | 2 | 3 };
       replayTaskId.current = mitigationStore.get(currentSession.current)?.id;
@@ -982,6 +994,7 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
         setLocalSumo(null);
         localSumoRef.current = null;
         setSumoSubnetwork(null);
+        setScreenedIntersections(undefined);
         void rawRequest.current("clear_highlights").catch(() => {});
         return;
       }
@@ -1553,7 +1566,17 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
     <section inert={!open} aria-hidden={!open} className={styles.workspace} aria-label="交通仿真工作台">
       <div className={styles.scenarioBar}>
         <div className={styles.scenarioSwitch} role="group" aria-label="交通场景切换">{abstreetScenarios.map(item => <button key={item.id} type="button" aria-pressed={runtime.scenarioId === item.id} disabled={runtime.status === "loading"} onClick={() => { if (item.id !== runtime.scenarioId) selectScene(item); }}><span aria-hidden="true">{item.category === "urban" ? "▦" : "⇄"}</span>{item.label}</button>)}</div>
-        <div><strong>{sceneConfig.name}</strong><span role="status">{runtime.status === "ready" ? simulation?.paused ? "已暂停" : "运行中" : runtime.status === "ended" ? "本轮演示已结束" : runtime.status === "failed" ? "加载失败" : "正在加载地图与车辆需求…"} · 批次 {runtime.runId.slice(0,8) || "准备中"}</span></div>
+        <div className={styles.scenarioStatus}>
+          <strong>{sceneConfig.name}</strong>
+          <div className={styles.scenarioStatusLine}>
+            {mitigationStore.switchBlocked() ? <>
+              <span className={styles.mitigationStatus} role="status">{mitigationStore.recoveryRequired() ? "恢复待确认" : "治理中"}</span>
+              <button type="button" aria-label="查看治理详情" onClick={() => { if (sessionId) mitigationStore.panel(sessionId, true); if (!mitigation?.preset) onViewResults(); }}>查看</button>
+              <button type="button" aria-label="取消治理任务" onClick={cancelMitigation}>取消</button>
+              {mitigationStore.recoveryRequired() && <button type="button" disabled={agentBusy || controlBusy || runtime.status === "loading"} onClick={() => { if (window.confirm("无法确认原状态已恢复。是否丢弃当前状态并重新初始化本场景？这不是恢复原状态。")) void loadSceneRef.current(sceneConfig, false, true).catch(error => setError(String(error))); }}>重新初始化</button>}
+            </> : <span role="status">{runtime.status === "ready" ? simulation?.paused ? "已暂停" : "运行中" : runtime.status === "ended" ? "本轮演示已结束" : runtime.status === "failed" ? "加载失败" : "正在加载地图与车辆需求…"} · 批次 {runtime.runId.slice(0,8) || "准备中"}</span>}
+          </div>
+        </div>
         <button type="button" disabled={runtime.status === "loading"} onClick={() => selectScene(sceneConfig)}>{runtime.status === "ended" ? "重新播放当前场景" : "重新加载"}</button>
         {city && (
           <button
@@ -1567,18 +1590,18 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
         )}
         <TrafficReportButton key={`${sessionId}:${runtime.runId}`} sessionId={sessionId} scenario={sceneConfig} runId={runtime.runId} active={open} />
       </div>
-      {mitigationStore.switchBlocked() && <div className={styles.error} role="status"><span>{mitigationStore.recoveryRequired() ? "恢复未确认：继续执行与场景切换已锁定。重新初始化会丢弃当前状态，不等同于恢复。" : "当前任务未结束，请先完成或取消；恢复完成后才能切换场景。"}</span><button type="button" onClick={() => { if (sessionId) mitigationStore.panel(sessionId, true);if(!mitigation?.preset)onViewResults(); }}>返回当前任务</button><button type="button" onClick={cancelMitigation}>取消任务</button>{mitigationStore.recoveryRequired() && <button type="button" disabled={agentBusy || controlBusy || runtime.status === "loading"} onClick={() => { if (window.confirm("无法确认原状态已恢复。是否丢弃当前状态并重新初始化本场景？这不是恢复原状态。")) void loadSceneRef.current(sceneConfig, false, true).catch(error=>setError(String(error))); }}>重新初始化</button>}</div>}
-      {error && <div className={styles.error} role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="关闭提示">×</button></div>}
       <div ref={viewport} className={styles.viewport}>
+        {error && <div className={styles.error} role={temporaryNotice ? "status" : "alert"}><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="关闭提示">×</button></div>}
         {runtime.status === "failed" && <div className={styles.loadNotice} role="alert"><strong>场景加载失败</strong><p>{runtime.error}</p><button type="button" onClick={() => selectScene(sceneConfig)}>重试</button><button type="button" onClick={() => selectScene(abstreetScenarios[0])}>重新加载城市交通</button></div>}
         {runtime.status === "failed" && sceneConfig.snapshot && !fullInitialization && <button type="button" className={styles.fullInitialization} onClick={()=>{setFullInitialization(true);void loadSceneRef.current(sceneConfig).catch(error=>setError(String(error)));}}>使用较慢的完整初始化（仍从08:00开始）</button>}
         {started && !!runtime.runId && resourceRun === runtime.runId && runtime.status !== "failed" && <iframe key={runtime.runId} title="本地交通仿真" src={simulationUrl} allow="fullscreen" style={{ visibility:bridgeReady?"visible":"hidden", width: size.width / scale, height: size.height / scale, transform: `scale(${scale})`, transformOrigin: "top left" }} />}
-        {bridgeReady && city && showSignalMarkers && !nativeUi && (
+        {bridgeReady && city && !nativeUi && (showSignalMarkers || !!subnetworkIntersections?.length) && (
           <AbstreetSignalMarkers
             camera={mapCamera}
             viewport={size}
             markers={surfaceSignalMarkers}
             liveStopBars={liveStopBars}
+            subnetworkIntersections={subnetworkIntersections}
             selectedIntersectionId={selectedObject?.kind === "intersection" ? selectedObject.id : null}
             onSelectIntersection={(intersectionId) => {
               showObject("intersection", intersectionId);

@@ -1,9 +1,13 @@
 .workspace { --sim-surface: #f2f5f3ed; --sim-text: #293e45; --sim-muted: #617579; --sim-accent: #237e77; --sim-success: #397d69; --sim-border: #c5d2cfd9; --sim-shadow: 0 3px 16px #1c353b14; flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--bg-panel); color: var(--text); overflow: hidden; }
-.scenarioBar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--sim-border); background: var(--sim-surface); color: var(--sim-text); }
-.scenarioBar > div:nth-child(2) { flex: 1; min-width: 0; }
-.scenarioBar strong, .scenarioBar span[role="status"] { display: block; }
-.scenarioBar strong { font-size: 13px; }
-.scenarioBar span[role="status"] { font-size: 11px; color: var(--sim-muted); margin-top: 4px; }
+.scenarioBar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--sim-border); background: var(--sim-surface); color: var(--sim-text); }
+.scenarioStatus { flex: 1 0 174px; min-width: 0; }
+.scenarioBar strong { display: block; font-size: 13px; }
+.scenarioStatusLine { display: flex; align-items: center; gap: 4px; height: 22px; font-size: 11px; color: var(--sim-muted); white-space: nowrap; }
+.scenarioStatusLine > span { overflow: hidden; text-overflow: ellipsis; }
+.scenarioStatusLine .mitigationStatus { padding: 1px 5px; border-radius: 999px; background: color-mix(in srgb, var(--sim-accent) 12%, var(--sim-surface)); color: var(--sim-text); }
+.scenarioBar .scenarioStatusLine button { padding: 1px 3px; border-color: transparent; background: transparent; color: var(--sim-accent); font-size: inherit; }
+.scenarioBar .scenarioStatusLine button:hover { background: var(--bg-hover); }
+.scenarioStatusLine button:disabled { opacity: .5; }
 .scenarioSwitch { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: color-mix(in srgb, var(--sim-muted) 8%, transparent); }
 .scenarioSwitch button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; font-size: 13px; font-weight: 600; padding: 7px 14px; border: 1px solid transparent; border-radius: 6px; background: var(--bg-panel); color: var(--sim-muted); white-space: nowrap; }
 .scenarioSwitch button[aria-pressed="true"] { color: var(--sim-accent); background: color-mix(in srgb, var(--sim-accent) 9%, var(--bg-panel)); border-color: color-mix(in srgb, var(--sim-accent) 45%, var(--sim-border)); }
@@ -22,9 +26,9 @@
 .mapHud > [data-status="idle"] { max-width: 380px; justify-self: center; }
 .footer { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; font-size: 10px; color: var(--text-muted); border-top: 1px solid var(--border); }
 .footer > span:last-child { flex-shrink: 0; }
-.error { display: flex; align-items: center; gap: 10px; padding: 8px 14px; color: #a3353d; background: #fff1f1; border-bottom: 1px solid #efcdd0; font-size: 12px; }
-.error span { flex: 1; }
-.error button { padding: 0 5px; font-size: 18px; }
+.error { position: absolute; top: 12px; left: 50%; z-index: 35; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(540px, calc(100% - 24px)); padding: 6px 12px; border-radius: 8px; color: #f8fafc; background: rgba(15, 23, 42, .92); font-size: 12px; }
+.error span { overflow-wrap: anywhere; }
+.error button { flex-shrink: 0; padding: 0 5px; font-size: 18px; }
 .sceneControls, .overview, .objectDetails { color: var(--sim-text); background: var(--sim-surface); border: 1px solid var(--sim-border); border-radius: 8px; padding: 11px 12px; box-shadow: var(--sim-shadow); backdrop-filter: blur(14px); font-size: 12px; }
 .sceneControls, .overview { min-width: 0; overflow-wrap: anywhere; line-height: 1.55; }
 .sceneControls > :is(small,strong), .overview > :is(small,strong,span) { display: block; }

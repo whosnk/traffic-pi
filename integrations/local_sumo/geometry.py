@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
+from random import Random
 from zlib import crc32
 
 import sumolib
@@ -35,8 +36,11 @@ def bounds_center(bounds):
 
 class GeoProjector:
     def __init__(self, net, map_config=None, subnetwork=None):
+        self.abstreet_projection = None
         if subnetwork is not None:
-            self.convert = self._abstreet(subnetwork)
+            self.abstreet_projection = self._abstreet(subnetwork)
+            p = self.abstreet_projection
+            self.convert = lambda x, y: (p['lon'] + (x - p['x0']) * p['dx'], p['lat'] + (y + p['y0']) * p['dy'])
         elif (map_config or {}).get('coordinate_system') == 'sumo_xy':
             lon = map_config['origin_longitude']
             lat = map_config['origin_latitude']
@@ -76,11 +80,12 @@ class GeoProjector:
             scale = min(1, (east - west) / max(width * dx, 1e-12), (north - south) / max(height * dy, 1e-12))
             dx, dy = dx * scale, dy * scale
         # netconvert uses the same Y reflection as the legacy A/B Street adapter.
-        return lambda x, y: (lon + (x - x0) * dx, lat + (y + y0) * dy)
+        return dict(x0=x0, y0=y0, lon=lon, lat=lat, dx=dx, dy=dy)
 
     def __call__(self, x, y):
         lon, lat = self.convert(x, y)
-        return [round(lon, 6), round(lat, 6)]
+        digits = 8 if self.abstreet_projection else 6
+        return [round(lon, digits), round(lat, digits)]
 
     def shape(self, coords):
         return [self(x, y) for x, y in coords]
@@ -206,6 +211,59 @@ def _synthetic_buildings(net, projector):
             ring = [(x1, y1), (x1 + 51, y1), (x1 + 51, y1 + 51), (x1, y1 + 51), (x1, y1)]
             bid = f'{node.getID()}-{i}'
             buildings.append(_feature('Polygon', [projector.shape(ring)], id=bid, height=16 + crc32(bid.encode()) % 21))
+    return _collection(buildings)
+
+
+def generate_context_buildings(net, projector, subnetwork_bounds=None) -> dict:
+    if subnetwork_bounds is None:
+        (x0, y0), (x1, y1) = net.getBBoxXY()
+    else:
+        x0, y0, x1, y1 = subnetwork_bounds
+    rng = Random(f'{x0},{y0},{x1},{y1}')
+    west, south, east, north = x0 - 80, y0 - 80, x1 + 80, y1 + 80
+    spacing = max(30, math.sqrt((east - west) * (north - south) / 185))
+    obstacles = defaultdict(list)
+
+    def cells(l, b, r, t):
+        for i in range(math.floor(l / spacing), math.floor(r / spacing) + 1):
+            for j in range(math.floor(b / spacing), math.floor(t / spacing) + 1):
+                yield i, j
+
+    def reserve(bounds, margin):
+        l, b, r, t = bounds
+        box = (l - margin, b - margin, r + margin, t + margin)
+        for cell in cells(*box):
+            obstacles[cell].append(box)
+
+    # Conservative envelopes keep the whole footprint 18m clear, including lane width.
+    for edge in net.getEdges():
+        for lane in edge.getLanes():
+            shape = lane.getShape()
+            margin = 18.05 + lane.getWidth() / 2
+            for (ax, ay), (bx, by) in zip(shape, shape[1:]):
+                count = max(1, math.ceil(math.hypot(bx - ax, by - ay) / 24))
+                dx, dy = (bx - ax) / count, (by - ay) / count
+                for i in range(count):
+                    x, y = ax + dx * i, ay + dy * i
+                    reserve((x + min(0, dx), y + min(0, dy), x + max(0, dx), y + max(0, dy)), margin)
+    for node in net.getNodes():
+        reserve(bounds_of(node.getShape() or [node.getCoord()]), 18.05)
+
+    sites = [(west + (i + .5) * spacing, south + (j + .5) * spacing)
+             for i in range(int((east - west) // spacing)) for j in range(int((north - south) // spacing))]
+    rng.shuffle(sites)
+    buildings = []
+    for x, y in sites:
+        x, y = x + rng.uniform(-3, 3), y + rng.uniform(-3, 3)
+        w, h = rng.uniform(5, 11), rng.uniform(6, 11)
+        l, b, r, t = x - w, y - h, x + w, y + h
+        if any(l <= right and r >= left and b <= top and t >= bottom
+               for cell in cells(l, b, r, t) for left, bottom, right, top in obstacles[cell]):
+            continue
+        ring = projector.shape([(l, b), (r, b), (r, t), (l, t), (l, b)])
+        buildings.append(_feature('Polygon', [ring], id=f'context-{len(buildings)}', height=rng.randint(14, 52)))
+        if len(buildings) == 90:
+            break
     return _collection(buildings)
 
 

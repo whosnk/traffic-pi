@@ -8,7 +8,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from integrations.local_sumo.solver import _build_local_network, _extract_signal_bars, libsumo, solve, sumolib
+from integrations.local_sumo.geometry import GeoProjector, generate_context_buildings
+from integrations.local_sumo.solver import (_build_local_network, _extract_signal_bars, _extract_subnetwork_intersections,
+                                           libsumo, solve, sumolib)
 
 
 def two_hop_network():
@@ -41,7 +43,7 @@ class AbstreetStage1Test(unittest.TestCase):
     def setUpClass(cls):
         cls.network = two_hop_network()
         start = time.perf_counter()
-        cls.result = solve(dict(subnetwork=cls.network))
+        cls.result = solve(dict(subnetwork=cls.network, scenarioId="test-abstreet-stage1"))
         cls.elapsed = time.perf_counter() - start
 
     def test_legacy_keys_and_default_intervals(self):
@@ -107,12 +109,79 @@ class AbstreetStage1Test(unittest.TestCase):
         self.assertEqual(result['signalBars'], [])
         self.assertEqual(result['comparison']['selected']['durations'], [])
         self.assertEqual(result['playback']['durationSeconds'], 600)
+        incident = {node['id']: sum(node['id'] in (road['srcI'], road['dstI']) for road in network['roads'])
+                    for node in network['nodes']}
+        self.assertIn(2, incident.values())
+        self.assertEqual({item['id'] for item in result['subnetworkIntersections']},
+                         {nid for nid, degree in incident.items() if degree >= 3} | {network['centerIntersectionId']})
         for name in ('baseline', 'candidate'):
             frames = result['playback'][name + 'Frames']
             self.assertEqual([f['t'] for f in frames], list(range(0, 601, 4)))
             self.assertTrue(all(f['tls'] == [] for f in frames))
             samples = result['comparison'][name + 'Samples']
             self.assertEqual([s['simulationTime'] for s in samples], [*range(28800, 29400, 7), 29400])
+
+    def test_twin_geometry_shares_projection_and_lane_ids(self):
+        result = self.result
+        micro = result['canvasMicroGeometry']
+        self.assertEqual(result['canvasCenter'], micro['center'])
+        for key in ('lanes', 'junctionPolygons', 'stopLines', 'turnArcs'):
+            self.assertTrue(micro[key], key)
+        self.assertTrue(all(meta['phases'] for meta in result['canvasSignalsMeta']))
+        self.assertTrue(result['canvasSignalsMeta'])
+        self.assertEqual(len(result['canvasStopLineStateIndices']), len(micro['stopLines']))
+        self.assertTrue(all(0 <= i < len(result['signalBars']) for i in result['canvasStopLineStateIndices']))
+        p = result['canvasProjection']
+        center = next(node for node in self.network['nodes'] if node['id'] == self.network['centerIntersectionId'])
+        junction = next(j for j in micro['junctionPolygons'] if j['id'] == f"n_{center['id']}")
+        self.assertAlmostEqual(junction['lon'], p['lon'] + (center['x'] - p['x0']) * p['dx'], places=7)
+        self.assertAlmostEqual(junction['lat'], p['lat'] + (p['y0'] - center['y']) * p['dy'], places=7)
+        lengths = {lane['id']: lane['length'] for lane in micro['lanes']}
+        tracked = [(f'r_{rid}_{direction}_{index}', fraction)
+                   for frame in result['playback']['baselineFrames']
+                   for _, _, _, _, _, rid, direction, index, fraction, *_ in frame['v'] if rid is not None]
+        self.assertTrue(tracked)
+        for lane_id, fraction in tracked:
+            self.assertGreater(lengths[lane_id], 0)
+            self.assertTrue(0 <= fraction <= 1)
+
+    def test_overlay_skips_bidirectional_straight_split_unless_selected(self):
+        first, *roads = self.network['roads']
+        start, end = first['centerPoints']
+        x, y = ((a + b) / 2 for a, b in zip(start, end))
+        split_id = 999
+        network = dict(self.network, nodes=[*self.network['nodes'], dict(id=split_id, x=x, y=y, signalized=False)],
+                       roads=[*roads, dict(first, dstI=split_id, centerPoints=[start, [x, y]]),
+                              dict(first, id=9999, srcI=split_id, centerPoints=[[x, y], end])])
+        with tempfile.TemporaryDirectory() as tmp:
+            path, edge_meta = _build_local_network(network, Path(tmp))
+            net = sumolib.net.readNet(str(path), withInternal=True)
+        tls_ids = {tls.getID() for tls in net.getTrafficLights()}
+        regular = _extract_subnetwork_intersections(net, network, network['centerIntersectionId'], tls_ids, edge_meta)
+        self.assertNotIn(split_id, {item['id'] for item in regular})
+        selected = _extract_subnetwork_intersections(net, network, split_id, tls_ids, edge_meta)
+        self.assertEqual(next(item for item in selected if item['isCenter'])['id'], split_id)
+
+    def test_context_buildings_clear_roads_and_junctions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, _ = _build_local_network(self.network, Path(tmp))
+            net = sumolib.net.readNet(str(path), withInternal=True)
+        projector = GeoProjector(net, subnetwork=self.network)
+        buildings = generate_context_buildings(net, projector)
+        self.assertEqual(buildings, generate_context_buildings(net, projector))
+        self.assertEqual(buildings, self.result['canvasBuildings'])
+        self.assertTrue(35 <= len(buildings['features']) <= 90)
+        p = projector.abstreet_projection
+        roads = [(lane.getShape(), 18 + lane.getWidth() / 2) for edge in net.getEdges() for lane in edge.getLanes()]
+        roads.extend((node.getShape(), 18) for node in net.getNodes())
+        for feature in buildings['features']:
+            self.assertTrue(14 <= feature['properties']['height'] <= 52)
+            points = [((lon - p['lon']) / p['dx'] + p['x0'], (lat - p['lat']) / p['dy'] - p['y0'])
+                      for lon, lat in feature['geometry']['coordinates'][0]]
+            for shape, clearance in roads:
+                for start, end in zip(shape, shape[1:]):
+                    for point in points:
+                        self.assertGreater(sumolib.geomhelper.distancePointToLine(point, start, end), clearance)
 
     def test_vehicle_center_and_mix_override(self):
         vehicle = libsumo.vehicle

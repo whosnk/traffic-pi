@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
   fetchSumoMacroNetwork,
   sendSumoLiveCommand,
@@ -14,6 +14,7 @@ import {
   resolveFramePair,
 } from "@/lib/sumo-interpolator";
 import {
+  buildGroundGrid,
   buildJunctionsGeoJson,
   buildMicroGeoJsons,
   createBaseMapStyle,
@@ -27,6 +28,7 @@ import type {
   SumoMacroNetwork,
   SumoMicroGeometry,
 } from "@/lib/sumo-canvas-types";
+import { projectLocalSumoCanvasFrame } from "@/lib/local-sumo";
 import type { LocalSumoFrame, LocalSumoResult, LocalSumoSubnetwork, SumoReplayJump, SumoTwinInspection } from "@/lib/local-sumo";
 import { mitigationStore, useMitigationTask } from "@/lib/mitigation-store";
 import { trafficResultStore } from "@/lib/traffic-results";
@@ -57,37 +59,55 @@ function projectTwin(subnetwork: LocalSumoSubnetwork, result: LocalSumoResult | 
     const scale = Math.min(1, (east - west) / Math.max(dx * (x1 - x0), 1e-12), (north - south) / Math.max(dy * (y1 - y0), 1e-12));
     dx *= scale; dy *= scale;
   }
-  const project = (x: number, y: number): [number, number] => [lon + (x - (x0 + x1) / 2) * dx, lat - (y - (y0 + y1) / 2) * dy];
+  const p = result?.canvasProjection ?? { x0: (x0 + x1) / 2, y0: (y0 + y1) / 2, lon, lat, dx, dy };
+  const project = (x: number, y: number): [number, number] => [p.lon + (x - p.x0) * p.dx, p.lat + (p.y0 - y) * p.dy];
   const [w, n] = project(x0, y0), [e, s] = project(x1, y1);
   const centerNode = subnetwork.nodes.find(node => node.id === subnetwork.centerIntersectionId);
-  const center = centerNode ? project(centerNode.x, centerNode.y) : project((x0+x1)/2, (y0+y1)/2);
+  const micro = result?.canvasMicroGeometry;
+  const center = result?.canvasCenter ?? micro?.center ?? (centerNode ? project(centerNode.x, centerNode.y) : [p.lon, p.lat]);
   const scenarioId = "abstreet_chongqing";
   const networkFingerprint = `${subnetwork.map}:${subnetwork.centerIntersectionId}:${subnetwork.hops}`;
-  const centerJunctionId = String(subnetwork.centerIntersectionId);
+  const centerJunctionId = `n_${subnetwork.centerIntersectionId}`;
+  const lengths = new Map(micro?.lanes.map(lane => [lane.id, lane.length]));
+  const edgeCoords = new Map(micro?.lanes.map(lane => [lane.edgeId, lane.coords]));
+  const compiledEdges = new Set(micro?.subnetworkEdgeIds);
+  const junctions = new Map(micro?.junctionPolygons.map(junction => [junction.id, junction]));
   const macro: SumoMacroNetwork = {
     ok: true, scenarioId, networkFingerprint, center,
     scenarioName: "重庆渝中 · A/B Street 数字孪生", defaultCenterJunctionId: centerJunctionId,
-    crs: "WGS84", synthetic: !subnetwork.gpsBounds, zoom: 16, bounds: [w,s,e,n],
-    roads: { type: "FeatureCollection", features: subnetwork.roads.filter(road => road.centerPoints.length > 1).map(road => ({
-      type: "Feature", geometry: { type: "LineString", coordinates: road.centerPoints.map(([x,y]) => project(x,y)) },
-      properties: { edgeId: String(road.id), roadId: road.id, name: road.name, lanes: road.fwdLanes + road.backLanes, speedLimitMps: road.speedLimitMps, oneWay: !road.fwdLanes || !road.backLanes, roadType: "local", lengthMeters: road.lengthMeters, fromJunction: String(road.srcI), toJunction: String(road.dstI), congestion: Math.min(1, (road.fwdQueue + road.backQueue) / 20) },
-    })) },
-    junctions: subnetwork.nodes.map(node => { const [lon,lat] = project(node.x,node.y); return { id: String(node.id), lon, lat, signalized: node.signalized, degree: 0, name: `路口 ${node.id}` }; }),
-    buildings: { type: "FeatureCollection", features: [] },
+    crs: "WGS84", synthetic: !subnetwork.gpsBounds, zoom: 16, bounds: micro?.bounds ?? [w, s, e, n],
+    roads: { type: "FeatureCollection", features: subnetwork.roads.filter(road => road.centerPoints.length > 1).flatMap(road => {
+      const coords = road.centerPoints.map(([x, y]) => project(x, y));
+      return (["f", "b"] as const).flatMap(dir => {
+        const forward = dir === "f";
+        const edgeId = `r_${road.id}_${dir}`;
+        const lanes = forward ? road.fwdLanes : road.backLanes;
+        if (!lanes || (micro && !compiledEdges.has(edgeId))) return [];
+        return [{
+          type: "Feature" as const,
+          geometry: { type: "LineString" as const, coordinates: edgeCoords.get(edgeId) ?? (forward ? coords : [...coords].reverse()) },
+          properties: { edgeId, roadId: road.id, name: road.name, lanes, speedLimitMps: road.speedLimitMps, oneWay: !road.fwdLanes || !road.backLanes, roadType: "local", lengthMeters: road.lengthMeters, fromJunction: `n_${forward ? road.srcI : road.dstI}`, toJunction: `n_${forward ? road.dstI : road.srcI}`, congestion: Math.min(1, (forward ? road.fwdQueue : road.backQueue) / 20) },
+        }];
+      });
+    }) },
+    junctions: subnetwork.nodes.map(node => {
+      const id = `n_${node.id}`;
+      const junction = junctions.get(id);
+      const [lon, lat] = junction ? [junction.lon, junction.lat] : project(node.x, node.y);
+      return { id, lon, lat, signalized: junction?.signalized ?? node.signalized, degree: 0, name: `路口 ${node.id}` };
+    }),
+    buildings: result?.canvasBuildings ?? { type: "FeatureCollection", features: [] },
   };
   if (!result) return { macro, solve: null };
-  const projectFrame = (frame: LocalSumoFrame): SumoCanvasFrame => ({
-    t: frame.t, s: frame.s,
-    v: frame.v.map(([x,y,angle,speed,role, , , , , id,vClass,braking], index) => [id ?? String(index), ...project(x,y), angle, speed, vClass ?? 0, (braking ? 1 : 0) | (role === "metered" ? 2 : 0) | (role === "rerouted" ? 8 : 0), "", 0]),
-    tlsCountdown: frame.tls?.map(([id,phase,remaining]) => [String(id),phase,remaining]) ?? [],
-    e: frame.q.map(([road,queue]) => [String(road),queue,0]),
-  });
+  const projectFrame = (frame: LocalSumoFrame) => projectLocalSumoCanvasFrame(frame, project, lengths, result.canvasStopLineStateIndices);
   const solve: CanvasSolve = {
     ...result, schemaVersion: 2, scenarioId, networkFingerprint, centerJunctionId,
-    targetEdgeId: result.targetRoadId === null ? null : String(result.targetRoadId),
-    availableStrategies: [], signalsMeta: [],
+    targetEdgeId: macro.roads.features.find(road => road.properties.roadId === result.targetRoadId
+      && road.properties.toJunction === centerJunctionId)?.properties.edgeId
+      ?? macro.roads.features.find(road => road.properties.roadId === result.targetRoadId)?.properties.edgeId ?? null,
+    availableStrategies: [], signalsMeta: result.canvasSignalsMeta ?? [],
     subnetworkStats: { ...result.subnetworkStats, edgeCount: result.subnetworkStats.roadCount },
-    microGeometry: { center, bounds: macro.bounds, subnetworkEdgeIds: subnetwork.subnetworkRoadIds.map(String), junctionPolygons: [], lanes: [], turnArcs: [], stopLines: [] },
+    microGeometry: micro ?? { center, bounds: macro.bounds, subnetworkEdgeIds: [], junctionPolygons: [], lanes: [], turnArcs: [], stopLines: [] },
     playback: { ...result.playback, baselineFrames: result.playback.baselineFrames.map(projectFrame), candidateFrames: result.playback.candidateFrames.map(projectFrame) },
   };
   return { macro, solve };
@@ -100,9 +120,10 @@ type Props = {
   twin?: SumoTwinInspection | null;
   sessionId: string | null;
   onViewResults: () => void;
+  onBrowseScenarios: () => void;
 };
 
-export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Props) {
+export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScenarios, twin }: Props) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -123,11 +144,13 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
   } | null>(null);
 
   const [scenarioMacro, setMacro] = useState<SumoMacroNetwork | null>(null);
-  const projectedTwin = useMemo(() => twin ? projectTwin(twin.subnetwork, twin.result) : null, [twin]);
+  const twinSubnetwork = twin?.subnetwork, twinResult = twin?.result;
+  const projectedTwin = useMemo(() => twinSubnetwork ? projectTwin(twinSubnetwork, twinResult ?? null) : null, [twinSubnetwork, twinResult]);
   const macro = projectedTwin?.macro ?? scenarioMacro;
   const [macroLoading, setMacroLoading] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [zoomReadout, setZoomReadout] = useState(14.2);
+  const autoSolvedScenarioRef = useRef<string>("");
 
   const [scenarioSolve, setSolveResult] = useState<SumoCanvasSolveResult | null>(null);
   const solveResult = projectedTwin ? projectedTwin.solve : scenarioSolve;
@@ -247,6 +270,8 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
     if (twin) { setMacroLoading(false); return; }
     let cancelled = false;
     const controller = new AbortController();
+    autoSolvedScenarioRef.current = "";
+    setMacro(null);
     setMacroLoading(true);
     setError("");
     void stopLiveSession();
@@ -304,8 +329,20 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
       const junctionsData = buildJunctionsGeoJson(macroData);
       const buildingsData = macroData?.buildings ?? emptyFc;
       const microJsons = buildMicroGeoJsons(microData);
+      const latitude = microData?.center[1] ?? macroData?.center[1] ?? 0;
+      const pixelsPerMeterAt18 = 512 * 2 ** 18 / (40075017 * Math.cos(latitude * Math.PI / 180));
+      const widthAt = (zoom: number): ExpressionSpecification =>
+        ["*", ["get", "width"], pixelsPerMeterAt18 * 2 ** (zoom - 18)];
+      const laneWidth = (extra: number): ExpressionSpecification => ["interpolate", ["exponential", 2], ["zoom"],
+        13.8, ["+", ["max", 1.1, widthAt(13.8)], extra], 15, ["+", widthAt(15), extra], 20.5, ["+", widthAt(20.5), extra]];
 
-      const osmAttr = macroData && !macroData.synthetic ? "© OpenStreetMap contributors" : undefined;
+      upsertSource("canvas-ground-grid", buildGroundGrid(macroData?.bounds ?? microData?.bounds));
+      if (!map.getLayer("canvas-ground-grid")) {
+        map.addLayer({ id: "canvas-ground-grid", type: "line", source: "canvas-ground-grid",
+          paint: { "line-color": palette.landGrid, "line-opacity": 0.45, "line-width": 1 } });
+      }
+
+      const osmAttr = macroData && !macroData.synthetic && macroData.scenarioId !== "abstreet_chongqing" ? "© OpenStreetMap contributors" : undefined;
       upsertSource("macro-roads", roadsData, osmAttr);
       upsertSource("macro-junctions", junctionsData);
       upsertSource("city-buildings", buildingsData, osmAttr);
@@ -313,6 +350,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
       upsertSource("micro-junctions", microJsons.junctionPolygons);
       upsertSource("micro-lanes", microJsons.lanes);
       upsertSource("micro-lane-dividers", microJsons.laneDividers);
+      upsertSource("micro-lane-edges", microJsons.laneEdges);
       upsertSource("micro-turn-arcs", microJsons.turnArcs);
 
       // 1. 2.5D translucent building white-model extrusions
@@ -324,10 +362,12 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
           minzoom: 12.5,
           layout: { visibility: buildingsVisible ? "visible" : "none" },
           paint: {
-            "fill-extrusion-color": palette.buildingFill,
+            "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "height"], 18],
+              10, palette.buildingLow, 50, palette.buildingHigh],
             "fill-extrusion-height": ["coalesce", ["get", "height"], 18],
             "fill-extrusion-base": 0,
             "fill-extrusion-opacity": palette.buildingOpacity,
+            "fill-extrusion-vertical-gradient": true,
           },
         });
       }
@@ -352,7 +392,6 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
               18,
               ["*", ["coalesce", ["get", "lanes"], 2], 14],
             ],
-            "line-opacity": ["interpolate", ["linear"], ["zoom"], 16.4, 0.9, 17.2, 0.15],
           },
         });
       }
@@ -389,10 +428,15 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
               17.5,
               ["*", ["coalesce", ["get", "lanes"], 2], 7],
             ],
-            "line-opacity": ["interpolate", ["linear"], ["zoom"], 16.4, 0.92, 17.2, 0.2],
           },
         });
       }
+
+      const hasAsphalt: ExpressionSpecification = ["in", ["get", "edgeId"], ["literal", microData?.subnetworkEdgeIds ?? []]];
+      map.setPaintProperty("macro-roads-casing", "line-opacity", ["interpolate", ["linear"], ["zoom"],
+        13.8, 0.9, 15.4, ["case", hasAsphalt, 0.06, 0.9], 17, ["case", hasAsphalt, 0, 0.9]]);
+      map.setPaintProperty("macro-roads-heat", "line-opacity", ["interpolate", ["linear"], ["zoom"],
+        13.8, 0.92, 15.4, ["case", hasAsphalt, 0.12, 0.92], 17, ["case", hasAsphalt, 0, 0.92]]);
 
       // 4. Hit target for clicking any road
       if (!map.getLayer("macro-roads-hit")) {
@@ -416,9 +460,8 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
           source: "micro-subzone-box",
           paint: {
             "line-color": palette.subnetworkHalo,
-            "line-width": 2,
-            "line-dasharray": [4, 3],
-            "line-opacity": 0.72,
+            "line-width": 1.4,
+            "line-opacity": 0.38,
           },
         });
       }
@@ -429,39 +472,34 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
           id: "micro-junctions-asphalt",
           type: "fill",
           source: "micro-junctions",
-          minzoom: 15.2,
+          minzoom: 13.8,
           paint: {
-            "fill-color": palette.junctionAsphalt,
-            "fill-opacity": ["interpolate", ["linear"], ["zoom"], 15.2, 0.55, 16.5, 0.96],
+            "fill-color": palette.asphalt,
+            "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13.8, 0.74, 15.4, 1],
           },
         });
       }
 
       // 7. Micro individual lanes with real width scaling
       if (!map.getLayer("micro-lanes-asphalt")) {
+        map.addLayer({ id: "micro-lanes-curb", type: "line", source: "micro-lanes", minzoom: 13.8,
+          layout: { "line-cap": "butt", "line-join": "round" },
+          paint: { "line-color": palette.roadCasing, "line-width": laneWidth(1.7), "line-opacity": 0.85 } }, "micro-junctions-asphalt");
         map.addLayer({
           id: "micro-lanes-asphalt",
           type: "line",
           source: "micro-lanes",
-          minzoom: 15.2,
+          minzoom: 13.8,
           layout: { "line-cap": "butt", "line-join": "round" },
           paint: {
             "line-color": palette.asphalt,
-            "line-width": [
-              "interpolate",
-              ["exponential", 2],
-              ["zoom"],
-              15,
-              ["*", ["coalesce", ["get", "width"], 3.2], 0.85],
-              18,
-              ["*", ["coalesce", ["get", "width"], 3.2], 6.8],
-              20,
-              ["*", ["coalesce", ["get", "width"], 3.2], 27.2],
-            ],
-            "line-opacity": ["interpolate", ["linear"], ["zoom"], 15.2, 0.6, 16.5, 0.98],
+            "line-width": laneWidth(0.25),
+            "line-opacity": ["interpolate", ["linear"], ["zoom"], 13.8, 0.74, 15.4, 1],
           },
         });
       }
+      map.setPaintProperty("micro-lanes-curb", "line-width", laneWidth(1.7));
+      map.setPaintProperty("micro-lanes-asphalt", "line-width", laneWidth(0.25));
 
       // 8. Micro internal turn connection arcs
       if (!map.getLayer("micro-turn-arcs-line")) {
@@ -484,14 +522,22 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
           id: "micro-lane-dividers-line",
           type: "line",
           source: "micro-lane-dividers",
-          minzoom: 16.2,
+          minzoom: 14.8,
           paint: {
             "line-color": palette.laneDivider,
-            "line-width": ["interpolate", ["linear"], ["zoom"], 16.2, 0.8, 19, 1.8],
+            "line-width": ["interpolate", ["linear"], ["zoom"], 14.8, 0.55, 19, 1.4],
             "line-dasharray": [4, 4],
           },
         });
       }
+      if (!map.getLayer("micro-lane-edges-line")) {
+        map.addLayer({ id: "micro-lane-edges-line", type: "line", source: "micro-lane-edges", minzoom: 14.8,
+          layout: { "line-cap": "butt", "line-join": "round" },
+          paint: { "line-color": "#eef4fa", "line-opacity": 0.62,
+            "line-width": ["interpolate", ["linear"], ["zoom"], 14.8, 0.55, 19, 1.25] } });
+      }
+      map.setPaintProperty("micro-lane-edges-line", "line-offset", ["interpolate", ["exponential", 2], ["zoom"],
+        14.8, ["*", ["get", "side"], 0.46, widthAt(14.8)], 20.5, ["*", ["get", "side"], 0.46, widthAt(20.5)]]);
 
       // 10. Macro/Meso junction & signal nodes
       if (!map.getLayer("macro-junctions-dots")) {
@@ -775,8 +821,10 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
 
       map.on("load", () => {
         if (disposed) return;
+        map.setLight({ anchor: "viewport", color: theme === "dark" ? "#dbeafe" : "#ffffff",
+          intensity: theme === "dark" ? 0.55 : 0.45, position: [1.25, 210, 42] });
         syncMapLayers(map, macro, activeMicroGeometry, theme, showBuildings);
-        if (!prevCenter && macro?.bounds) {
+        if (!prevCenter && macro?.bounds && !twin) {
           map.fitBounds(
             [
               [macro.bounds[0], macro.bounds[1]],
@@ -846,7 +894,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
     const map = mapRef.current;
     if (!map || !mapReady) return;
     syncMapLayers(map, macro, activeMicroGeometry, theme, showBuildings);
-    if (macro?.bounds && (twin || !activeMicroGeometry)) {
+    if (macro?.bounds && !projectedTwin && !activeMicroGeometry) {
       map.fitBounds(
         [
           [macro.bounds[0], macro.bounds[1]],
@@ -855,7 +903,16 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
         { padding: 36, pitch: pitch25d ? 48 : 0, duration: 500 },
       );
     }
-  }, [macro, activeMicroGeometry, mapReady, syncMapLayers, theme, showBuildings, pitch25d, twin]);
+  }, [macro, activeMicroGeometry, mapReady, syncMapLayers, theme, showBuildings, pitch25d, projectedTwin]);
+
+  const twinBounds = projectedTwin?.macro.bounds;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!active || !mapReady || !map || !twinBounds) return;
+    const [w, s, e, n] = twinBounds;
+    map.resize();
+    map.fitBounds([[w, s], [e, n]], { padding: 72, maxZoom: 18.2, pitch: pitch25d ? 50 : 0, bearing: -18, duration: 500 });
+  }, [active, mapReady, twinBounds, pitch25d]);
 
   // Resize map when workspace pane becomes visible
   useEffect(() => {
@@ -867,9 +924,9 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
   // Toggle 2.5D pitch smoothly
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || !mapReady || twinBounds) return;
     map.easeTo({ pitch: pitch25d ? 48 : 0, duration: 450 });
-  }, [pitch25d, mapReady]);
+  }, [pitch25d, mapReady, twinBounds]);
 
   // Toggle 2.5D buildings visibility
   useEffect(() => {
@@ -879,15 +936,14 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
   }, [showBuildings, mapReady]);
 
   // Auto-solve default junction once macro loads so user sees live vehicles immediately
-  const autoSolvedScenarioRef = useRef<string>("");
   useEffect(() => {
-    if (!active || !macro || !mapReady) return;
+    if (!active || !macro || !mapReady || projectedTwin || macro.scenarioId !== scenarioId) return;
     if (autoSolvedScenarioRef.current === macro.scenarioId) return;
     autoSolvedScenarioRef.current = macro.scenarioId;
     if (macro.defaultCenterJunctionId) {
       void runSolve({ centerJunctionId: macro.defaultCenterJunctionId });
     }
-  }, [active, macro, mapReady, runSolve]);
+  }, [active, macro, mapReady, projectedTwin, scenarioId, runSolve]);
 
   // 60 FPS animation loop (drives smooth interpolation & macro road heat updates)
   useEffect(() => {
@@ -963,7 +1019,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
         // Update macro congestion heat at ~1 Hz (NEVER 60 Hz!) when integer frame changes
         if (frameA && macro && map.getSource("macro-roads")) {
           const heatKey = `${m}:${roundRef.current}:${frameA.t}`;
-          if (heatKey !== lastHeatIndexRef.current && frameA.e.length > 0) {
+          if (heatKey !== lastHeatIndexRef.current && (frameA.e.length > 0 || macro.scenarioId === "abstreet_chongqing")) {
             lastHeatIndexRef.current = heatKey;
             const speedByEdge = new Map<string, { q: number; v: number }>();
             for (const [eid, q, v] of frameA.e) {
@@ -975,7 +1031,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
                 const stat = speedByEdge.get(f.properties.edgeId);
                 if (!stat) return f;
                 const freeSpeed = Math.max(5, f.properties.speedLimitMps || 13.9);
-                const ratio = Math.max(
+                const ratio = macro.scenarioId === "abstreet_chongqing" ? Math.min(1, stat.q * 0.08) : Math.max(
                   0,
                   Math.min(1, 1 - stat.v / freeSpeed + Math.min(0.4, stat.q * 0.04)),
                 );
@@ -1210,7 +1266,13 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
       <header className={styles.toolbar}>
         <div className={styles.group}>
           <span className={styles.badge}>⚡ MapLibre × libsumo 60 FPS</span>
-          {twin ? <span>重庆渝中 · {twin.subnetwork.hops}跳同源子网</span> : <>
+          {twin ? <>
+            <span>重庆渝中 · {twin.subnetwork.hops}跳同源子网</span>
+            <button type="button" className={styles.btn} onClick={() => {
+              setScenarioId(SCENARIO_OPTIONS[0].id);
+              onBrowseScenarios();
+            }}>切换到南京南站</button>
+          </> : <>
           <select
             className={styles.select}
             aria-label="选择 SUMO 场景"
@@ -1394,6 +1456,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, twin }: Prop
             </span>
           </div>
           {twin && !twin.subnetwork.gpsBounds && <div className={styles.hudPill}>局部坐标示意 · 非测绘定位</div>}
+          {twin && showBuildings && !!macro?.buildings.features.length && <div className={styles.hudPill}>周边建筑为示意</div>}
           {boxSelectMode && (
             <div className={styles.hudPill}>
               <span>拖拽矩形框选局部仿真子区（松开鼠标自动求解）</span>

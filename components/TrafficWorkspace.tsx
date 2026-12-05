@@ -26,9 +26,11 @@ type Props = {
   unread: boolean;
   focusRequest: number;
   onViewResult: () => void;
+  onBrowseCanvas: () => void;
   onClose: () => void;
   chatOpen: boolean;
   resultsOpen: boolean;
+  attentionLabel?: string;
   onToggleChat: () => void;
   onToggleResults: () => void;
   historical: boolean;
@@ -36,7 +38,7 @@ type Props = {
   resultCount: number;
 };
 
-export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedScenarioId, scenarioRequestNonce, sessionId, contextKey, scene, unread, focusRequest, onViewResult, onClose, chatOpen, resultsOpen, onToggleChat, onToggleResults, historical, onLatest, resultCount }: Props) {
+export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedScenarioId, scenarioRequestNonce, sessionId, contextKey, scene, unread, focusRequest, onViewResult, onBrowseCanvas, onClose, chatOpen, resultsOpen, attentionLabel, onToggleChat, onToggleResults, historical, onLatest, resultCount }: Props) {
   const [inspection, setInspection] = useState<(SumoTwinInspection & { sessionId: string | null }) | null>(null);
   const twin = parentView === "abstreet" && inspection?.sessionId === sessionId ? inspection : null;
   const view = twin ? "smart-canvas" : parentView;
@@ -59,11 +61,22 @@ export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedS
   return <section id="traffic-workspace" className="traffic-workspace" data-open={open} data-view={view} inert={!open} aria-hidden={!open} aria-label="交通工作区">
     <header className="traffic-workspace-header">
       <div><small>TRAFFIC PI</small><strong>{title}</strong><span>{view === "gis" ? "空间分析与图层 · GIS" : view === "abstreet" ? "城市交通 / 高速公路 · A/B Street" : view === "smart-canvas" ? "MapLibre 2.5D · libsumo 局部精准仿真" : view === "sumo" ? `${context?.scenarioName ?? "选择实验场景"} · SUMO` : "按场景选择可视化与计算能力"}</span></div>
-      <div className="traffic-workspace-actions">{twin && <button type="button" onClick={() => setInspection(null)}>← 返回 A/B Street 静帧</button>}<button type="button" onClick={onToggleChat} aria-expanded={chatOpen}>对话</button><button type="button" onClick={onToggleResults} aria-expanded={resultsOpen}>分析结果<span className="traffic-new-count" style={{ visibility: resultCount ? "visible" : "hidden" }}>{resultCount} 条新结果</span></button><button type="button" onClick={onClose} aria-label="收起交通工作区">收起</button></div>
+      <div className="traffic-workspace-actions">
+        {twin && <button type="button" onClick={() => setInspection(null)}>← 返回 A/B Street 静帧</button>}
+        <button type="button" onClick={onToggleChat} aria-expanded={chatOpen}>对话</button>
+        <button type="button" onClick={onToggleResults} aria-expanded={resultsOpen} title={resultCount ? `${resultCount} 条新结果` : undefined}>
+          分析结果<span className="traffic-new-count" style={{ visibility: attentionLabel || resultCount ? "visible" : "hidden" }}>
+            {attentionLabel ? <span className="traffic-result-badge">{attentionLabel}</span> : `${resultCount} 条新结果`}
+          </span>
+        </button>
+        <button type="button" onClick={onClose} aria-label="收起交通工作区">收起</button>
+      </div>
     </header>
-    {unread && <div className="traffic-history-notice" role="status"><span>空间分析有新图层</span><button type="button" onClick={onViewResult}>查看结果</button></div>}
-    {historical && view === "gis" && <div className="traffic-history-notice" role="status"><span>正在查看历史结果 · revision {scene?.revision}</span><button type="button" onClick={onLatest}>返回最新结果</button></div>}
     <div className="traffic-workspace-content">
+      {(unread || (historical && view === "gis")) && <div className="traffic-workspace-notices">
+        {unread && <div className="traffic-history-notice" role="status"><span>空间分析有新图层</span><button type="button" onClick={onViewResult}>查看结果</button></div>}
+        {historical && view === "gis" && <div className="traffic-history-notice" role="status"><span>正在查看历史结果 · revision {scene?.revision}</span><button type="button" onClick={onLatest}>返回最新结果</button></div>}
+      </div>}
       <div id="traffic-gis-view" className="traffic-workspace-pane" data-visible={view === "gis"} inert={!open || view !== "gis"} aria-hidden={!open || view !== "gis"}>
         <GeoMapPanel key={sessionId ?? "new"} scene={scene} active={open && view === "gis"} focusRequest={focusRequest} />
       </div>
@@ -72,7 +85,7 @@ export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedS
       </div>
       <div id="traffic-smart-canvas-view" className="traffic-workspace-pane" data-visible={view === "smart-canvas"} inert={!open || view !== "smart-canvas"} aria-hidden={!open || view !== "smart-canvas"}>
         {smartCanvasMounted && (
-          <SumoSmartCanvas twin={twin} active={open && view === "smart-canvas"} sessionId={sessionId} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
+          <SumoSmartCanvas twin={twin} active={open && view === "smart-canvas"} sessionId={sessionId} onBrowseScenarios={onBrowseCanvas} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
         )}
       </div>
       <div id="traffic-sumo-view" className="traffic-workspace-pane" data-visible={view === "sumo"} inert={!open || view !== "sumo"} aria-hidden={!open || view !== "sumo"}><SimtrendPanel key={contextKey} contextKey={contextKey} active={open && view === "sumo"} sessionId={sessionId} switchReason={switchReason} /></div>

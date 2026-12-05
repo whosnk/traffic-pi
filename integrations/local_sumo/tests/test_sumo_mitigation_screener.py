@@ -69,6 +69,17 @@ class SumoMitigationScreenerTest(unittest.TestCase):
         # The replay must use durations even when its green-delta parameter changes.
         replay = solver.solve({**self.payload, **patch, "params": {"mitigation": {
             **patch["params"]["mitigation"], "signalGreenDeltaSec": 2.0}}})
+        for output in (result, replay):
+            with self.subTest(engine=output["engine"]):
+                center = next(node for node in output["subnetworkIntersections"]
+                              if node["id"] == output["centerIntersectionId"])
+                self.assertTrue(center["isCenter"])
+                self.assertEqual(center["center"], [320, 320])
+                self.assertGreaterEqual(len(center["polygon"]), 3)
+                self.assertTrue(center["turningArcs"])
+                self.assertTrue(all(len(arc) >= 2 for arc in center["turningArcs"]))
+                self.assertEqual(center["control"], "signal")
+        self.assertEqual(result["subnetworkIntersections"], replay["subnetworkIntersections"])
         self.assertEqual([s["durationSeconds"] for s in replay["candidateSignalPlan"]["stages"]], candidate["durations"])
         comparison = replay["comparison"]
         evaluation = candidate["evaluations"]["Krauss"]
@@ -99,6 +110,7 @@ class SumoMitigationScreenerTest(unittest.TestCase):
             node["signalized"] = False
         result = screener.screen(dict(self.payload, subnetwork=net, durationSeconds=60, models=["Wiedemann"]))
         self.assertIsNone(result["baselineContext"]["signal"])
+        self.assertTrue(all(node["control"] == "priority" for node in result["subnetworkIntersections"]))
         self.assertFalse(result["attribution"]["probes"][1]["ran"])
         self.assertEqual({item["kind"] for item in result["matrix"]}, {"entrance_metering", "reroute"})
         self.assertEqual(result["runCount"], 3 + len(result["matrix"]))

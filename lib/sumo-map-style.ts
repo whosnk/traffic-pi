@@ -8,12 +8,12 @@ import type {
 export type ThemePalette = {
   bg: string;
   landGrid: string;
-  buildingFill: string;
+  buildingLow: string;
+  buildingHigh: string;
   buildingOpacity: number;
   roadCasing: string;
   roadBase: string;
   asphalt: string;
-  junctionAsphalt: string;
   laneDivider: string;
   turnArc: string;
   subnetworkHalo: string;
@@ -26,13 +26,13 @@ export type ThemePalette = {
 export const THEME_PALETTES: Record<SumoCanvasTheme, ThemePalette> = {
   dark: {
     bg: "#09111c",
-    landGrid: "#122033",
-    buildingFill: "#263c57",
-    buildingOpacity: 0.48,
-    roadCasing: "#050b13",
+    landGrid: "#263b52",
+    buildingLow: "#1c2c42",
+    buildingHigh: "#335073",
+    buildingOpacity: 0.62,
+    roadCasing: "#101925",
     roadBase: "#1e324a",
     asphalt: "#1b2636",
-    junctionAsphalt: "#212e42",
     laneDivider: "rgba(226, 238, 255, 0.55)",
     turnArc: "rgba(96, 189, 255, 0.24)",
     subnetworkHalo: "#38bdf8",
@@ -43,13 +43,13 @@ export const THEME_PALETTES: Record<SumoCanvasTheme, ThemePalette> = {
   },
   paper: {
     bg: "#eef2f5",
-    landGrid: "#dde4ea",
-    buildingFill: "#cbd5e1",
-    buildingOpacity: 0.55,
+    landGrid: "#c9d5e0",
+    buildingLow: "#d8e1eb",
+    buildingHigh: "#b6c4d4",
+    buildingOpacity: 0.72,
     roadCasing: "#b8c4d0",
     roadBase: "#ffffff",
     asphalt: "#4a5565",
-    junctionAsphalt: "#3f4a5a",
     laneDivider: "rgba(255, 255, 255, 0.78)",
     turnArc: "rgba(14, 116, 144, 0.28)",
     subnetworkHalo: "#0284c7",
@@ -133,6 +133,27 @@ export function buildJunctionsGeoJson(macro: SumoMacroNetwork | null) {
   };
 }
 
+export function buildGroundGrid(bounds?: SumoMacroNetwork["bounds"]) {
+  const features: GeoJSON.Feature<GeoJSON.LineString>[] = [];
+  if (bounds) {
+    const [west, south, east, north] = bounds;
+    const dy = 1 / 111320;
+    const dx = dy / Math.max(0.01, Math.cos((south + north) * Math.PI / 360));
+    const addLine = (coordinates: [number, number][]) => features.push({
+      type: "Feature", properties: {}, geometry: { type: "LineString", coordinates },
+    });
+    // shortcut: coarsen the 50m grid for large bounds; tile it if regional coverage is needed.
+    const spacing = Math.max(50, (east - west) / dx / 200, (north - south) / dy / 200);
+    for (let x = west - 250 * dx; x <= east + 250 * dx; x += spacing * dx) {
+      addLine([[x, south - 250 * dy], [x, north + 250 * dy]]);
+    }
+    for (let y = south - 250 * dy; y <= north + 250 * dy; y += spacing * dy) {
+      addLine([[west - 250 * dx, y], [east + 250 * dx, y]]);
+    }
+  }
+  return { type: "FeatureCollection" as const, features };
+}
+
 export function buildMicroGeoJsons(micro: SumoMicroGeometry | null) {
   const junctionPolygons = {
     type: "FeatureCollection" as const,
@@ -187,10 +208,15 @@ export function buildMicroGeoJsons(micro: SumoMicroGeometry | null) {
     properties: { edgeId: string };
     geometry: { type: "LineString"; coordinates: [number, number][] };
   }[] = [];
+  const edgeFeatures: GeoJSON.Feature<GeoJSON.LineString>[] = [];
 
   for (const [edgeId, edgeLanes] of lanesByEdge.entries()) {
-    if (edgeLanes.length < 2) continue;
     edgeLanes.sort((a, b) => a.index - b.index);
+    for (const [lane, side] of [[edgeLanes[0], 1], [edgeLanes[edgeLanes.length - 1], -1]] as const) {
+      if (lane.coords.length < 2) continue;
+      edgeFeatures.push({ type: "Feature", properties: { width: lane.width, side },
+        geometry: { type: "LineString", coordinates: lane.coords } });
+    }
     for (let i = 0; i < edgeLanes.length - 1; i++) {
       const a = edgeLanes[i].coords;
       const b = edgeLanes[i + 1].coords;
@@ -253,5 +279,6 @@ export function buildMicroGeoJsons(micro: SumoMicroGeometry | null) {
         }
       : { type: "FeatureCollection" as const, features: [] };
 
-  return { junctionPolygons, lanes, laneDividers, turnArcs, subzoneBox };
+  return { junctionPolygons, lanes, laneDividers, turnArcs, subzoneBox,
+    laneEdges: { type: "FeatureCollection" as const, features: edgeFeatures } };
 }
