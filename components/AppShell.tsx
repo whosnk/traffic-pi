@@ -101,7 +101,7 @@ export function AppShell() {
   const [portalOpen, setPortalOpen] = useState(() => shouldStartOnPortal(searchParams));
   const portalOpenRef = useRef(portalOpen);
   portalOpenRef.current = portalOpen;
-  const { preference, toggleTheme, setThemePreference } = useTheme();
+  const { preference, isDark, toggleTheme, setThemePreference } = useTheme();
   const themeLabelKey =
     preference === "light" ? "theme.light" : preference === "dark" ? "theme.dark" : "theme.auto";
   const { locale, setLocale, t: translate, supportedLocales } = useI18n();
@@ -2099,10 +2099,10 @@ export function AppShell() {
     `}</style>
     {portalOpen && <TrafficPortal
       canResumeSession={!!selectedSession}
-      light={preference === "light"}
+      light={!isDark}
       onResumeSession={() => openPortalSessions(false)}
       onOpenHistory={() => openPortalSessions(true)}
-      onToggleTheme={() => setThemePreference(preference === "light" ? "dark" : "light")}
+      onToggleTheme={() => setThemePreference(isDark ? "light" : "dark")}
       onOpenSettings={() => setSettingsSection(getLastSettingsSection(projectTrustCwd))}
       onEnterTarget={enterPortalTarget}
     />}
