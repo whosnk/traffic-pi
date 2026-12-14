@@ -19,6 +19,11 @@
 @media (max-width: 960px) { .scenarioBar { flex-wrap: wrap; gap: 8px; padding: 8px; } .scenarioSwitch { width: 100%; } .scenarioSwitch button { flex: 1; justify-content: center; padding: 8px 10px; } }
 :global(html.dark) .workspace { --sim-surface: #202830ed; --sim-text: #edf2f3; --sim-muted: #adbac3; --sim-accent: #57ceb7; --sim-success: #83cdb6; --sim-border: #3b4954b3; --sim-shadow: 0 2px 10px #0002; --sim-active-text: #152c2a; --sim-error: #f0a5a5; }
 .viewport { flex: 1; min-height: 260px; overflow: hidden; position: relative; background: #e8f0ef; container-type: inline-size; }
+.workspace[data-highway-analysis="true"] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+/* The bridge still needs the live map element and its viewport dimensions. */
+.workspace[data-highway-analysis="true"] > .viewport,
+.workspace[data-highway-analysis="true"] > section { grid-area: 2 / 1; }
+.workspace[data-highway-analysis="true"] > .viewport { width: 960px; height: 640px; min-height: 0; opacity: 0; }
 .workspace iframe { position: absolute; top: 0; left: 0; border: 0; background: #e8f0ef; }
 .mapHud { position: absolute; z-index: 4; top: 12px; left: 12px; right: 12px; display: grid; grid-template-columns: minmax(164px, 196px) minmax(260px, 680px) minmax(180px, 216px); justify-content: space-between; gap: 12px; align-items: start; pointer-events: none; }
 .mapHud > * { pointer-events: auto; }
@@ -26,6 +31,10 @@
 .mapHud > [data-status="idle"] { max-width: 380px; justify-self: center; }
 .footer { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; font-size: 10px; color: var(--text-muted); border-top: 1px solid var(--border); }
 .footer > span:last-child { flex-shrink: 0; }
+.workspace[data-highway-analysis="true"] > .footer { flex-wrap: wrap; column-gap: 12px; row-gap: 4px; }
+.workspace[data-highway-analysis="true"] > .footer > span { min-width: 0; overflow-wrap: anywhere; }
+.workspace[data-highway-analysis="true"] > .footer > span:last-child { flex-shrink: 1; margin-inline-start: auto; }
+.standaloneLink { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .error { position: absolute; top: 12px; left: 50%; z-index: 35; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(540px, calc(100% - 24px)); padding: 6px 12px; border-radius: 8px; color: #f8fafc; background: rgba(15, 23, 42, .92); font-size: 12px; }
 .error span { overflow-wrap: anywhere; }
 .error button { flex-shrink: 0; padding: 0 5px; font-size: 18px; }

@@ -1,0 +1,563 @@
+{
+  "protected_sha256": {
+    "osm/raw/xinlian-20261211.osm": "5e29cf61aed39637178035f6c2784c0cea30958a2e3ac307b9df75a3566e790c",
+    "sumo/xinlian.net.xml": "3c95a39a430de909471a1e28a62db5cffc3bbf37081bb99c527539fb135f5197",
+    "gis/roads.geojson": "0bd3fe421e646334579f10a6a53be2cb3f4bd04e0aa896e5e15a885c4c57283d",
+    "mapping/road_mapping.json": "be3aae888d3b9e41f3f2a53d478c463186a5335e8c9cceb0285647f23d653a47"
+  },
+  "south_return": {
+    "from": {
+      "edge": "225773416",
+      "node": "9290376374",
+      "lon_lat": [
+        120.8339815,
+        32.1910885
+      ]
+    },
+    "to": {
+      "edge": "225771834",
+      "node": "9290376373",
+      "lon_lat": [
+        120.8338688,
+        32.190992
+      ]
+    },
+    "external_length_m": 9311.15,
+    "edge_ids": [
+      "225773416",
+      "225771829",
+      "225771835",
+      "1379176365",
+      "1379176363#0",
+      "1534813736#0",
+      "1534813734",
+      "1534813735",
+      "1339995032",
+      "1387163865",
+      "1340515108#0",
+      "1387163869",
+      "1339995029",
+      "1534813733",
+      "1534813732#0",
+      "1534813732#1",
+      "1379176364#1",
+      "1379176366",
+      "225771836",
+      "225771831",
+      "225771834"
+    ],
+    "ramp_edge_ids": [
+      "1534813736#0",
+      "1534813734",
+      "1534813735",
+      "1339995032",
+      "1387163865",
+      "1340515108#0",
+      "1387163869",
+      "1339995029",
+      "1534813733",
+      "1534813732#0",
+      "1534813732#1"
+    ],
+    "transitions": [
+      {
+        "from_edge": "225773416",
+        "to_edge": "225771829",
+        "shared_osm_node": "2345304523",
+        "passenger_lane_pairs": [
+          [
+            "225773416_2",
+            "225771829_2"
+          ],
+          [
+            "225773416_1",
+            "225771829_1"
+          ],
+          [
+            "225773416_0",
+            "225771829_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "225771829",
+        "to_edge": "225771835",
+        "shared_osm_node": "679120529",
+        "passenger_lane_pairs": [
+          [
+            "225771829_1",
+            "225771835_1"
+          ],
+          [
+            "225771829_2",
+            "225771835_2"
+          ],
+          [
+            "225771829_0",
+            "225771835_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "225771835",
+        "to_edge": "1379176365",
+        "shared_osm_node": "12770917950",
+        "passenger_lane_pairs": [
+          [
+            "225771835_0",
+            "1379176365_0"
+          ],
+          [
+            "225771835_1",
+            "1379176365_1"
+          ],
+          [
+            "225771835_2",
+            "1379176365_2"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1379176365",
+        "to_edge": "1379176363#0",
+        "shared_osm_node": "9290376363",
+        "passenger_lane_pairs": [
+          [
+            "1379176365_0",
+            "1379176363#0_0"
+          ],
+          [
+            "1379176365_1",
+            "1379176363#0_1"
+          ],
+          [
+            "1379176365_2",
+            "1379176363#0_2"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1379176363#0",
+        "to_edge": "1534813736#0",
+        "shared_osm_node": "6004390553",
+        "passenger_lane_pairs": [
+          [
+            "1379176363#0_0",
+            "1534813736#0_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1534813736#0",
+        "to_edge": "1534813734",
+        "shared_osm_node": "12395312151",
+        "passenger_lane_pairs": [
+          [
+            "1534813736#0_0",
+            "1534813734_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1534813734",
+        "to_edge": "1534813735",
+        "shared_osm_node": "13372437427",
+        "passenger_lane_pairs": [
+          [
+            "1534813734_0",
+            "1534813735_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1534813735",
+        "to_edge": "1339995032",
+        "shared_osm_node": "13984969577",
+        "passenger_lane_pairs": [
+          [
+            "1534813735_0",
+            "1339995032_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1339995032",
+        "to_edge": "1387163865",
+        "shared_osm_node": "12395312114",
+        "passenger_lane_pairs": [
+          [
+            "1339995032_0",
+            "1387163865_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1387163865",
+        "to_edge": "1340515108#0",
+        "shared_osm_node": "12395312110",
+        "passenger_lane_pairs": [
+          [
+            "1387163865_0",
+            "1340515108#0_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1340515108#0",
+        "to_edge": "1387163869",
+        "shared_osm_node": "12395285698",
+        "passenger_lane_pairs": [
+          [
+            "1340515108#0_0",
+            "1387163869_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1387163869",
+        "to_edge": "1339995029",
+        "shared_osm_node": "12395285695",
+        "passenger_lane_pairs": [
+          [
+            "1387163869_0",
+            "1339995029_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1339995029",
+        "to_edge": "1534813733",
+        "shared_osm_node": "13372437469",
+        "passenger_lane_pairs": [
+          [
+            "1339995029_0",
+            "1534813733_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1534813733",
+        "to_edge": "1534813732#0",
+        "shared_osm_node": "13372437419",
+        "passenger_lane_pairs": [
+          [
+            "1534813733_0",
+            "1534813732#0_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1534813732#0",
+        "to_edge": "1534813732#1",
+        "shared_osm_node": "12395285685",
+        "passenger_lane_pairs": [
+          [
+            "1534813732#0_0",
+            "1534813732#1_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1534813732#1",
+        "to_edge": "1379176364#1",
+        "shared_osm_node": "9290376360",
+        "passenger_lane_pairs": [
+          [
+            "1534813732#1_0",
+            "1379176364#1_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1379176364#1",
+        "to_edge": "1379176366",
+        "shared_osm_node": "9290376362",
+        "passenger_lane_pairs": [
+          [
+            "1379176364#1_0",
+            "1379176366_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "1379176366",
+        "to_edge": "225771836",
+        "shared_osm_node": "12770917951",
+        "passenger_lane_pairs": [
+          [
+            "1379176366_0",
+            "225771836_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "225771836",
+        "to_edge": "225771831",
+        "shared_osm_node": "621223028",
+        "passenger_lane_pairs": [
+          [
+            "225771836_0",
+            "225771831_0"
+          ]
+        ]
+      },
+      {
+        "from_edge": "225771831",
+        "to_edge": "225771834",
+        "shared_osm_node": "2345304522",
+        "passenger_lane_pairs": [
+          [
+            "225771831_0",
+            "225771834_0"
+          ]
+        ]
+      }
+    ],
+    "explicit_restrictive_way_tags": {},
+    "duarouter_log": [
+      "Success."
+    ],
+    "restriction_relations_in_snapshot": 0
+  },
+  "west_merge": {
+    "osm_way_id": "636778917",
+    "gis_feature_id": "osm:way:636778917",
+    "sumo_edge_id": "636778917",
+    "source_node": "6004376801",
+    "target_node": "12770917993",
+    "source_geographic_length_m": 440.13,
+    "source_projected_length_m": 439.884,
+    "stored_xml_shape_length_m": 439.879,
+    "sumo_lane_length_m": 463.68,
+    "lane_midline_length_m": 463.681,
+    "lane_midline_plus_centers_length_m": 487.709,
+    "reported_length_difference_m": 47.58,
+    "sampled_max_stored_xml_to_gis_separation_m": 0.008,
+    "sampled_max_lane_midline_to_gis_separation_m": 23.912,
+    "midline_start_distance_from_osm_node_m": 23.912,
+    "midline_start_station_relative_to_osm_node_m": -23.912,
+    "midline_start_lateral_offset_from_first_osm_segment_m": 0.001,
+    "external_node_projection_max_difference_m": 0.01,
+    "connections_across_merge": [
+      {
+        "approach_edge": "1387163864",
+        "from_lane": "1387163864_0",
+        "internal_lane": ":6004376801_1_0",
+        "to_lane": "636778917_0",
+        "length_m": 44.71
+      },
+      {
+        "approach_edge": "1387163864",
+        "from_lane": "1387163864_1",
+        "internal_lane": ":6004376801_1_1",
+        "to_lane": "636778917_1",
+        "length_m": 44.71
+      },
+      {
+        "approach_edge": "1534813730",
+        "from_lane": "1534813730_0",
+        "internal_lane": ":6004376801_0_0",
+        "to_lane": "636778917_0",
+        "length_m": 44.72
+      }
+    ]
+  },
+  "mapping": {
+    "external_edges": 93,
+    "gis_features": 79,
+    "mapping_rows": 93,
+    "one_to_many_features": {
+      "osm:way:1339995031": 2,
+      "osm:way:1339995033": 2,
+      "osm:way:1339995035": 2,
+      "osm:way:1339995036": 2,
+      "osm:way:1340515108": 2,
+      "osm:way:1379176363": 2,
+      "osm:way:1379176364": 2,
+      "osm:way:1458118376": 2,
+      "osm:way:1458118388": 2,
+      "osm:way:1534813732": 2,
+      "osm:way:1534813736": 2,
+      "osm:way:225771024": 2,
+      "osm:way:225771825": 2,
+      "osm:way:821908422": 2
+    },
+    "missing_mappings": [],
+    "duplicate_pairs": [],
+    "osm_geometry_segments": 326,
+    "inverse_checked_nodes": 88,
+    "max_inverse_error_m": 0.0105,
+    "exact_duplicate_or_reversed_feature_shapes": [],
+    "many_to_one_edges": [],
+    "one_to_many_spans": {
+      "1339995031": [
+        {
+          "edge_id": "1339995031#0",
+          "from_node": "12395312107",
+          "to_node": "12395285679"
+        },
+        {
+          "edge_id": "1339995031#1",
+          "from_node": "12395285679",
+          "to_node": "12395285699"
+        }
+      ],
+      "1339995033": [
+        {
+          "edge_id": "1339995033#0",
+          "from_node": "12395312131",
+          "to_node": "13372437418"
+        },
+        {
+          "edge_id": "1339995033#1",
+          "from_node": "13372437418",
+          "to_node": "12841440112"
+        }
+      ],
+      "1339995035": [
+        {
+          "edge_id": "1339995035#0",
+          "from_node": "12395312150",
+          "to_node": "12395312138"
+        },
+        {
+          "edge_id": "1339995035#1",
+          "from_node": "12395312138",
+          "to_node": "13372437480"
+        }
+      ],
+      "1339995036": [
+        {
+          "edge_id": "1339995036#0",
+          "from_node": "12395312165",
+          "to_node": "12395285699"
+        },
+        {
+          "edge_id": "1339995036#1",
+          "from_node": "12395285699",
+          "to_node": "9290376345"
+        }
+      ],
+      "1340515108": [
+        {
+          "edge_id": "1340515108#0",
+          "from_node": "12395312110",
+          "to_node": "12395285698"
+        },
+        {
+          "edge_id": "1340515108#1",
+          "from_node": "12395285698",
+          "to_node": "12395312109"
+        }
+      ],
+      "1379176363": [
+        {
+          "edge_id": "1379176363#0",
+          "from_node": "9290376363",
+          "to_node": "6004390553"
+        },
+        {
+          "edge_id": "1379176363#1",
+          "from_node": "6004390553",
+          "to_node": "2345262582"
+        }
+      ],
+      "1379176364": [
+        {
+          "edge_id": "1379176364#0",
+          "from_node": "2345262581",
+          "to_node": "9290376360"
+        },
+        {
+          "edge_id": "1379176364#1",
+          "from_node": "9290376360",
+          "to_node": "9290376362"
+        }
+      ],
+      "1458118376": [
+        {
+          "edge_id": "1458118376#0",
+          "from_node": "13372437475",
+          "to_node": "9320004034"
+        },
+        {
+          "edge_id": "1458118376#1",
+          "from_node": "9320004034",
+          "to_node": "13372437404"
+        }
+      ],
+      "1458118388": [
+        {
+          "edge_id": "1458118388#0",
+          "from_node": "9320004037",
+          "to_node": "12395312107"
+        },
+        {
+          "edge_id": "1458118388#1",
+          "from_node": "12395312107",
+          "to_node": "12841440122"
+        }
+      ],
+      "1534813732": [
+        {
+          "edge_id": "1534813732#0",
+          "from_node": "13372437419",
+          "to_node": "12395285685"
+        },
+        {
+          "edge_id": "1534813732#1",
+          "from_node": "12395285685",
+          "to_node": "9290376360"
+        }
+      ],
+      "1534813736": [
+        {
+          "edge_id": "1534813736#0",
+          "from_node": "6004390553",
+          "to_node": "12395312151"
+        },
+        {
+          "edge_id": "1534813736#1",
+          "from_node": "12395312151",
+          "to_node": "13372437428"
+        }
+      ],
+      "225771024": [
+        {
+          "edge_id": "225771024#0",
+          "from_node": "2345262590",
+          "to_node": "621223038"
+        },
+        {
+          "edge_id": "225771024#1",
+          "from_node": "621223038",
+          "to_node": "2345262585"
+        }
+      ],
+      "225771825": [
+        {
+          "edge_id": "225771825#0",
+          "from_node": "679120555",
+          "to_node": "679120545"
+        },
+        {
+          "edge_id": "225771825#1",
+          "from_node": "679120545",
+          "to_node": "2345262591"
+        }
+      ],
+      "821908422": [
+        {
+          "edge_id": "821908422#0",
+          "from_node": "12770917994",
+          "to_node": "12395312174"
+        },
+        {
+          "edge_id": "821908422#1",
+          "from_node": "12395312174",
+          "to_node": "13984969566"
+        }
+      ]
+    }
+  }
+}

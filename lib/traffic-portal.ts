@@ -43,7 +43,7 @@ export const PORTAL_APPS = [
   { id: "cause", group: "路况分析", title: "拥堵溯源", detail: "瓶颈定位 · 排队回溢", target: { ...urban, prefillPrompt: "/skill:traffic-congestion 请检测重庆渝中半岛的拥堵道路，对首位拥堵点进行局部仿真溯源，解释最可能的原因和依据。" } },
   { id: "signal", group: "治理推演", title: "智能信控优化", detail: "相位分析 · 配时优化", target: { ...urban, prefillPrompt: "/skill:traffic-signal-analysis 分析当前拥堵的信控路口，比较各进口排队和放行时间，提出配时调整建议。" } },
   { id: "compare", group: "治理推演", title: "交通治理推演", detail: "候选方案 · 同秒对照", target: { ...urban, prefillPrompt: "/skill:traffic-mitigation 对首位拥堵点进行溯源，给出缓解方案供我选择，确认后再进行同起点对照仿真。" } },
-  { id: "highway", group: "路况分析", title: "高速交通观察", detail: "主线汇入 · 匝道演示", target: PORTAL_SCENES.highway.target },
+  { id: "highway", group: "路况分析", title: "高速交通观察", detail: "新联互通 · 拥堵研判", target: { ...PORTAL_SCENES.highway.target, openChat: false } },
   { id: "smart-canvas", group: "治理推演", title: "智慧交通画布", detail: "2.5D 路网 · 信号编辑", target: { view: "smart-canvas", openChat: true } },
   { id: "sumo-lab", group: "实验与成果", title: "微观仿真实验室", detail: "批量实验 · 历史任务", target: { view: "sumo", openChat: true } },
   { id: "gis-reports", group: "实验与成果", title: "空间分析与报告", detail: "GIS 图层 · 治理记录", target: { view: "gis", openChat: true, openResults: true } },

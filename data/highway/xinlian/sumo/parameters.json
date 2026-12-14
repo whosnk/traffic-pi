@@ -1,0 +1,30 @@
+{
+  "units": {"speed": "km/h", "lane_count": "lanes per direction"},
+  "application": "Use an explicit OSM tag where present. Supply only missing lane counts and speeds in the SUMO importer copy.",
+  "parameters": {
+    "G15": {
+      "lanes": null,
+      "maxspeed": {"value": 120, "source": "simulation_assumption", "basis": "Uniform passenger-car mainline baseline. Segment-specific posted limits could not be confirmed."}
+    },
+    "S19_west": {
+      "lanes": {"value": 2, "source": "public_design", "basis": "The north bridge approach handover report specifies four lanes total on the Pingchao North to Xinlian section."},
+      "maxspeed": {"value": 120, "source": "simulation_assumption", "basis": "Uses the north approach design speed as a baseline. Posted limits remain unverified."}
+    },
+    "S19_east": {
+      "lanes": {"value": 3, "source": "public_design", "basis": "The Nantong Ring Expressway design calls for six lanes total."},
+      "maxspeed": {"value": 120, "source": "simulation_assumption", "basis": "Uses the ring expressway design speed as a baseline. Posted limits remain unverified."}
+    },
+    "S19_crossing": {
+      "lanes": {"value": 2, "source": "simulation_assumption", "basis": "The two OSM ways crossing G15 continue the west lane count up to the eastern end of the crossing. The actual lane transition and auxiliary lanes are unverified."},
+      "maxspeed": {"value": 120, "source": "simulation_assumption", "basis": "Uses the adjacent mainline baseline. Posted limits remain unverified."}
+    },
+    "ramp": {
+      "lanes": {"value": 1, "source": "simulation_assumption", "basis": "Single-lane provisional baseline for missing OSM values. Auxiliary and collector-distributor lane counts remain unverified."},
+      "maxspeed": {"value": 60, "source": "simulation_assumption", "basis": "Uniform provisional connector cap below mainline speed for merge and diverge modeling. Ramp-specific posted limits remain unverified; tighter internal connections may be slower in SUMO."}
+    }
+  },
+  "references": {
+    "S19_east_project": "https://www.cscec.com/xwzx_new/zqydt_new/202502/3853985.html",
+    "S19_west_north_approach_design": "https://jsnews.jschina.com.cn/hxms/201909/t20190929_2397951.shtml"
+  }
+}

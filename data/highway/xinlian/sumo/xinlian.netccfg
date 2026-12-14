@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <input>
+        <osm-files value="xinlian-import.osm.xml"/>
+    </input>
+    <output>
+        <output-file value="xinlian.net.xml"/>
+        <output.original-names value="true"/>
+    </output>
+    <projection>
+        <proj.utm value="true"/>
+    </projection>
+    <processing>
+        <geometry.remove value="false"/>
+    </processing>
+    <junctions>
+        <no-turnarounds value="true"/>
+        <junctions.join value="false"/>
+    </junctions>
+</configuration>

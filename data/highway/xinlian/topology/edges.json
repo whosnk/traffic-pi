@@ -1,0 +1,932 @@
+[
+  {
+    "edge_id": "1176383755",
+    "from_node": "9320004043",
+    "to_node": "9320004042",
+    "length": 1002.25,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1176383756",
+    "from_node": "13372437403",
+    "to_node": "9320004051",
+    "length": 994.81,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1339995027",
+    "from_node": "12395285676",
+    "to_node": "12395285672",
+    "length": 346.71,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995028",
+    "from_node": "12841440121",
+    "to_node": "12395312110",
+    "length": 288.9,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995029",
+    "from_node": "12395285695",
+    "to_node": "13372437469",
+    "length": 587.95,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995030",
+    "from_node": "9290376345",
+    "to_node": "679120545",
+    "length": 995.98,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995031#0",
+    "from_node": "12395312107",
+    "to_node": "12395285679",
+    "length": 266.66,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995031#1",
+    "from_node": "12395285679",
+    "to_node": "12395285699",
+    "length": 1091.76,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995032",
+    "from_node": "13984969577",
+    "to_node": "12395312114",
+    "length": 527.5,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995033#0",
+    "from_node": "12395312131",
+    "to_node": "13372437418",
+    "length": 1093.87,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995033#1",
+    "from_node": "13372437418",
+    "to_node": "12841440112",
+    "length": 115.46,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995034",
+    "from_node": "12395312137",
+    "to_node": "12395312138",
+    "length": 690.28,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995035#0",
+    "from_node": "12395312150",
+    "to_node": "12395312138",
+    "length": 799.51,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995035#1",
+    "from_node": "12395312138",
+    "to_node": "13372437480",
+    "length": 336.42,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995036#0",
+    "from_node": "12395312165",
+    "to_node": "12395285699",
+    "length": 868.21,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995036#1",
+    "from_node": "12395285699",
+    "to_node": "9290376345",
+    "length": 128.28,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1339995133",
+    "from_node": "621223038",
+    "to_node": "12395312131",
+    "length": 764.55,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1340515108#0",
+    "from_node": "12395312110",
+    "to_node": "12395285698",
+    "length": 137.47,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1340515108#1",
+    "from_node": "12395285698",
+    "to_node": "12395312109",
+    "length": 70.24,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1379176356",
+    "from_node": "12770917931",
+    "to_node": "6004376996",
+    "length": 557.14,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1379176357",
+    "from_node": "6004376844",
+    "to_node": "12770917932",
+    "length": 560.34,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1379176358",
+    "from_node": "12770917932",
+    "to_node": "12770917933",
+    "length": 148.71,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1379176359",
+    "from_node": "12770917934",
+    "to_node": "12770917931",
+    "length": 141.69,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1379176363#0",
+    "from_node": "9290376363",
+    "to_node": "6004390553",
+    "length": 519.72,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "1379176363#1",
+    "from_node": "6004390553",
+    "to_node": "2345262582",
+    "length": 658.97,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "1379176364#0",
+    "from_node": "2345262581",
+    "to_node": "9290376360",
+    "length": 556.98,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "1379176364#1",
+    "from_node": "9290376360",
+    "to_node": "9290376362",
+    "length": 621.94,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "1379176365",
+    "from_node": "12770917950",
+    "to_node": "9290376363",
+    "length": 67.48,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "1379176366",
+    "from_node": "9290376362",
+    "to_node": "12770917951",
+    "length": 67.59,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "1379176381",
+    "from_node": "8913937502",
+    "to_node": "12770917934",
+    "length": 425.99,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1379176382",
+    "from_node": "12770917933",
+    "to_node": "8913937503",
+    "length": 398.77,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1379176383",
+    "from_node": "12770917993",
+    "to_node": "8913937502",
+    "length": 89.02,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1379176384",
+    "from_node": "8913937503",
+    "to_node": "12770917994",
+    "length": 78.43,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1387163859",
+    "from_node": "12395312131",
+    "to_node": "12395312135",
+    "length": 373.11,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1387163860",
+    "from_node": "12395312135",
+    "to_node": "12395312137",
+    "length": 357.8,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1387163861",
+    "from_node": "12395312174",
+    "to_node": "12395312172",
+    "length": 323.5,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1387163862",
+    "from_node": "12841440114",
+    "to_node": "12395312165",
+    "length": 294.74,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1387163864",
+    "from_node": "12395285680",
+    "to_node": "6004376801",
+    "length": 503.07,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1387163865",
+    "from_node": "12395312114",
+    "to_node": "12395312110",
+    "length": 158.62,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1387163866",
+    "from_node": "12395285679",
+    "to_node": "12841440121",
+    "length": 353.64,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1387163867",
+    "from_node": "12841440122",
+    "to_node": "10836464590",
+    "length": 987.58,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1387163868",
+    "from_node": "6004376828",
+    "to_node": "12841440123",
+    "length": 984.85,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1387163869",
+    "from_node": "12395285698",
+    "to_node": "12395285695",
+    "length": 70.11,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1458118376#0",
+    "from_node": "13372437475",
+    "to_node": "9320004034",
+    "length": 253.93,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118376#1",
+    "from_node": "9320004034",
+    "to_node": "13372437404",
+    "length": 1649.13,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118377",
+    "from_node": "9320004041",
+    "to_node": "13372437474",
+    "length": 1904.47,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118378",
+    "from_node": "9320004042",
+    "to_node": "9320004041",
+    "length": 81.84,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118379",
+    "from_node": "13372437404",
+    "to_node": "13372437403",
+    "length": 80.79,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118380",
+    "from_node": "12395285676",
+    "to_node": "12841440114",
+    "length": 255.72,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1458118381",
+    "from_node": "12395312109",
+    "to_node": "13372437418",
+    "length": 272.35,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1458118388#0",
+    "from_node": "9320004037",
+    "to_node": "12395312107",
+    "length": 33.36,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118388#1",
+    "from_node": "12395312107",
+    "to_node": "12841440122",
+    "length": 521.77,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118389",
+    "from_node": "13372437474",
+    "to_node": "9320004037",
+    "length": 85.17,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118390",
+    "from_node": "12841440123",
+    "to_node": "13372437481",
+    "length": 562.06,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118391",
+    "from_node": "13372437481",
+    "to_node": "13372437475",
+    "length": 81.13,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1458118392",
+    "from_node": "13372437482",
+    "to_node": "9320004034",
+    "length": 256.32,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1458118393",
+    "from_node": "13372437480",
+    "to_node": "13372437482",
+    "length": 80.53,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813725",
+    "from_node": "12395312172",
+    "to_node": "12395285676",
+    "length": 100.08,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813726",
+    "from_node": "10836464590",
+    "to_node": "13984969567",
+    "length": 76.97,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1534813727",
+    "from_node": "13984969567",
+    "to_node": "12395285680",
+    "length": 91.6,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1534813728",
+    "from_node": "13984969566",
+    "to_node": "13984969540",
+    "length": 91.52,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1534813729",
+    "from_node": "13984969540",
+    "to_node": "6004376828",
+    "length": 58.02,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "1534813730",
+    "from_node": "13984969568",
+    "to_node": "6004376801",
+    "length": 473.47,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813731",
+    "from_node": "12841440112",
+    "to_node": "13984969568",
+    "length": 89.01,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813732#0",
+    "from_node": "13372437419",
+    "to_node": "12395285685",
+    "length": 135.57,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813732#1",
+    "from_node": "12395285685",
+    "to_node": "9290376360",
+    "length": 398.7,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813733",
+    "from_node": "13372437469",
+    "to_node": "13372437419",
+    "length": 51.68,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813734",
+    "from_node": "12395312151",
+    "to_node": "13372437427",
+    "length": 144.96,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813735",
+    "from_node": "13372437427",
+    "to_node": "13984969577",
+    "length": 48.98,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813736#0",
+    "from_node": "6004390553",
+    "to_node": "12395312151",
+    "length": 453.68,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813736#1",
+    "from_node": "12395312151",
+    "to_node": "13372437428",
+    "length": 141.63,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813737",
+    "from_node": "13372437428",
+    "to_node": "12395312150",
+    "length": 48.87,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813738",
+    "from_node": "13372437420",
+    "to_node": "12395285685",
+    "length": 137.39,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "1534813739",
+    "from_node": "12395285672",
+    "to_node": "13372437420",
+    "length": 74.14,
+    "lane_count": 1,
+    "speed_limit": 16.67,
+    "road_type": "motorway_link",
+    "road_ref": null
+  },
+  {
+    "edge_id": "225771024#0",
+    "from_node": "2345262590",
+    "to_node": "621223038",
+    "length": 834.17,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771024#1",
+    "from_node": "621223038",
+    "to_node": "2345262585",
+    "length": 1600.92,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771825#0",
+    "from_node": "679120555",
+    "to_node": "679120545",
+    "length": 1778.21,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771825#1",
+    "from_node": "679120545",
+    "to_node": "2345262591",
+    "length": 673.07,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771826",
+    "from_node": "2345262583",
+    "to_node": "679120555",
+    "length": 47.17,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771827",
+    "from_node": "2345262585",
+    "to_node": "2345262584",
+    "length": 52.25,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771828",
+    "from_node": "621223044",
+    "to_node": "2345262581",
+    "length": 63.49,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771829",
+    "from_node": "2345304523",
+    "to_node": "679120529",
+    "length": 450.91,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771830",
+    "from_node": "2345262582",
+    "to_node": "679120553",
+    "length": 64.32,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771831",
+    "from_node": "621223028",
+    "to_node": "2345304522",
+    "length": 449.64,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771832",
+    "from_node": "2345262584",
+    "to_node": "621223044",
+    "length": 314.84,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771833",
+    "from_node": "679120553",
+    "to_node": "2345262583",
+    "length": 308.27,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771834",
+    "from_node": "2345304522",
+    "to_node": "9290376373",
+    "length": 949.09,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771835",
+    "from_node": "679120529",
+    "to_node": "12770917950",
+    "length": 1243.81,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225771836",
+    "from_node": "12770917951",
+    "to_node": "621223028",
+    "length": 1266.1,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "225773416",
+    "from_node": "9290376374",
+    "to_node": "2345304523",
+    "length": 959.65,
+    "lane_count": 3,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "G15"
+  },
+  {
+    "edge_id": "636778917",
+    "from_node": "6004376801",
+    "to_node": "12770917993",
+    "length": 463.68,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "821908422#0",
+    "from_node": "12770917994",
+    "to_node": "12395312174",
+    "length": 679.21,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  },
+  {
+    "edge_id": "821908422#1",
+    "from_node": "12395312174",
+    "to_node": "13984969566",
+    "length": 301.71,
+    "lane_count": 2,
+    "speed_limit": 33.33,
+    "road_type": "motorway",
+    "road_ref": "S19"
+  }
+]

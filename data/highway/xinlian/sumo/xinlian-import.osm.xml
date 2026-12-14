@@ -1,0 +1,1548 @@
+<?xml version='1.0' encoding='utf-8'?>
+<osm version="0.6" generator="Traffic Pi Xinlian">
+  <note>© OpenStreetMap contributors, ODbL 1.0: https://www.openstreetmap.org/copyright</note>
+  <meta osm_base="2026-12-11T21:21:20Z" />
+  <node id="621223024" lat="32.2075483" lon="120.8150522" />
+  <node id="621223025" lat="32.2038091" lon="120.8184670" />
+  <node id="621223028" lat="32.1994884" lon="120.8229042" />
+  <node id="621223030" lat="32.1955927" lon="120.8277016" />
+  <node id="621223034" lat="32.2362597" lon="120.8000288" />
+  <node id="621223038" lat="32.2354136" lon="120.8004552">
+    <tag k="highway" v="motorway_junction" />
+    <tag k="name" v="新联枢纽" />
+    <tag k="ref" v="143" />
+  </node>
+  <node id="621223042" lat="32.2297265" lon="120.8030986" />
+  <node id="621223044" lat="32.2187333" lon="120.8076800" />
+  <node id="621223046" lat="32.2151470" lon="120.8097466" />
+  <node id="679120529" lat="32.1996585" lon="120.8229277" />
+  <node id="679120530" lat="32.2013975" lon="120.8210359" />
+  <node id="679120533" lat="32.2075970" lon="120.8152132" />
+  <node id="679120534" lat="32.2102282" lon="120.8131299" />
+  <node id="679120535" lat="32.1928383" lon="120.8316164" />
+  <node id="679120537" lat="32.2239473" lon="120.8054193" />
+  <node id="679120538" lat="32.2266839" lon="120.8044214" />
+  <node id="679120543" lat="32.2238185" lon="120.8053163" />
+  <node id="679120545" lat="32.2367828" lon="120.7998782" />
+  <node id="679120547" lat="32.2405545" lon="120.7976383" />
+  <node id="679120553" lat="32.2187516" lon="120.8078535" />
+  <node id="679120555" lat="32.2217186" lon="120.8064130" />
+  <node id="2345262576" lat="32.2012445" lon="120.8209823" />
+  <node id="2345262577" lat="32.2040502" lon="120.8184076" />
+  <node id="2345262578" lat="32.2101336" lon="120.8130167" />
+  <node id="2345262579" lat="32.2115961" lon="120.8119938" />
+  <node id="2345262580" lat="32.2116318" lon="120.8121535" />
+  <node id="2345262581" lat="32.2182120" lon="120.8079670" />
+  <node id="2345262582" lat="32.2182238" lon="120.8081432" />
+  <node id="2345262583" lat="32.2213226" lon="120.8066039" />
+  <node id="2345262584" lat="32.2213605" lon="120.8064056" />
+  <node id="2345262585" lat="32.2217991" lon="120.8061948" />
+  <node id="2345262589" lat="32.2405249" lon="120.7974885" />
+  <node id="2345262590" lat="32.2421339" lon="120.7964014" />
+  <node id="2345262591" lat="32.2421899" lon="120.7965499" />
+  <node id="2345282907" lat="32.1927387" lon="120.8315626" />
+  <node id="2345304521" lat="32.1956834" lon="120.8278244" />
+  <node id="2345304522" lat="32.1966500" lon="120.8263155" />
+  <node id="2345304523" lat="32.1968194" lon="120.8263550" />
+  <node id="6004376641" lat="32.2091872" lon="120.7925547" />
+  <node id="6004376658" lat="32.2067248" lon="120.7904838" />
+  <node id="6004376662" lat="32.2092564" lon="120.7924816" />
+  <node id="6004376668" lat="32.2133578" lon="120.7963338" />
+  <node id="6004376790" lat="32.2132514" lon="120.7964376" />
+  <node id="6004376801" lat="32.2142136" lon="120.7972637" />
+  <node id="6004376828" lat="32.2186518" lon="120.8030700" />
+  <node id="6004376844" lat="32.2022278" lon="120.7869475" />
+  <node id="6004376996" lat="32.2022522" lon="120.7868154" />
+  <node id="6004390553" lat="32.2129174" lon="120.8113814">
+    <tag k="highway" v="motorway_junction" />
+    <tag k="name" v="新联枢纽" />
+  </node>
+  <node id="6004390571" lat="32.2196895" lon="120.8072028" />
+  <node id="7674294613" lat="32.2146646" lon="120.7979892" />
+  <node id="8913937491" lat="32.2332842" lon="120.8018529" />
+  <node id="8913937492" lat="32.2329067" lon="120.8018645" />
+  <node id="8913937493" lat="32.2294108" lon="120.8034066" />
+  <node id="8913937494" lat="32.2280639" lon="120.8039251" />
+  <node id="8913937495" lat="32.2291044" lon="120.8036901" />
+  <node id="8913937496" lat="32.2316066" lon="120.8026043" />
+  <node id="8913937499" lat="32.2160661" lon="120.7995436" />
+  <node id="8913937500" lat="32.2122448" lon="120.7952372" />
+  <node id="8913937501" lat="32.2121613" lon="120.7953484" />
+  <node id="8913937502" lat="32.2105881" lon="120.7936181" />
+  <node id="8913937503" lat="32.2104358" lon="120.7936457" />
+  <node id="9290376341" lat="32.2352110" lon="120.8008605" />
+  <node id="9290376342" lat="32.2349517" lon="120.8008713" />
+  <node id="9290376343" lat="32.2311887" lon="120.8026467" />
+  <node id="9290376345" lat="32.2284674" lon="120.8039460" />
+  <node id="9290376350" lat="32.2258833" lon="120.8045070" />
+  <node id="9290376351" lat="32.2252343" lon="120.8049381" />
+  <node id="9290376352" lat="32.2248069" lon="120.8049436" />
+  <node id="9290376353" lat="32.2230124" lon="120.8058229" />
+  <node id="9290376354" lat="32.2228342" lon="120.8057355" />
+  <node id="9290376356" lat="32.2197663" lon="120.8067004" />
+  <node id="9290376357" lat="32.2198494" lon="120.8072910" />
+  <node id="9290376358" lat="32.2161113" lon="120.8089811" />
+  <node id="9290376359" lat="32.2163958" lon="120.8092041" />
+  <node id="9290376360" lat="32.2136939" lon="120.8106437" />
+  <node id="9290376362" lat="32.2088373" lon="120.8140215" />
+  <node id="9290376363" lat="32.2088452" lon="120.8141868" />
+  <node id="9290376364" lat="32.2058022" lon="120.8168083" />
+  <node id="9290376365" lat="32.2057403" lon="120.8166710" />
+  <node id="9290376366" lat="32.2047431" lon="120.8175690" />
+  <node id="9290376367" lat="32.2048577" lon="120.8176516" />
+  <node id="9290376368" lat="32.2024478" lon="120.8197807" />
+  <node id="9290376369" lat="32.2025605" lon="120.8198587" />
+  <node id="9290376370" lat="32.2003882" lon="120.8221386" />
+  <node id="9290376371" lat="32.2003418" lon="120.8219716" />
+  <node id="9290376373" lat="32.1909920" lon="120.8338688" />
+  <node id="9290376374" lat="32.1910885" lon="120.8339815" />
+  <node id="9320004029" lat="32.2216141" lon="120.8083178" />
+  <node id="9320004030" lat="32.2223111" lon="120.8100088" />
+  <node id="9320004031" lat="32.2256277" lon="120.8212163" />
+  <node id="9320004032" lat="32.2202187" lon="120.8056756" />
+  <node id="9320004033" lat="32.2222043" lon="120.8100473" />
+  <node id="9320004034" lat="32.2255070" lon="120.8213309" />
+  <node id="9320004035" lat="32.2203111" lon="120.8056217" />
+  <node id="9320004036" lat="32.2215097" lon="120.8083253" />
+  <node id="9320004037" lat="32.2247245" lon="120.8178659" />
+  <node id="9320004039" lat="32.2271239" lon="120.8264610" />
+  <node id="9320004040" lat="32.2281863" lon="120.8319860" />
+  <node id="9320004041" lat="32.2286474" lon="120.8383542" />
+  <node id="9320004042" lat="32.2286453" lon="120.8392254" />
+  <node id="9320004043" lat="32.2276267" lon="120.8497740" />
+  <node id="9320004048" lat="32.2269670" lon="120.8264861" />
+  <node id="9320004049" lat="32.2280374" lon="120.8320431" />
+  <node id="9320004050" lat="32.2282870" lon="120.8435377" />
+  <node id="9320004051" lat="32.2274545" lon="120.8497470" />
+  <node id="9504075746" lat="32.2283503" lon="120.8351665" />
+  <node id="10311278373" lat="32.2237330" lon="120.8146577" />
+  <node id="10311278374" lat="32.2235618" lon="120.8135806" />
+  <node id="10836464590" lat="32.2187626" lon="120.8030022" />
+  <node id="12395285670" lat="32.2188447" lon="120.8064202" />
+  <node id="12395285671" lat="32.2190114" lon="120.8054903" />
+  <node id="12395285672" lat="32.2186626" lon="120.8067719" />
+  <node id="12395285673" lat="32.2189447" lon="120.8061332" />
+  <node id="12395285674" lat="32.2189818" lon="120.8051453" />
+  <node id="12395285675" lat="32.2187232" lon="120.8042176" />
+  <node id="12395285676" lat="32.2183229" lon="120.8030230" />
+  <node id="12395285678" lat="32.2224837" lon="120.8094506" />
+  <node id="12395285679" lat="32.2240258" lon="120.8146845" />
+  <node id="12395285680" lat="32.2178268" lon="120.8015861" />
+  <node id="12395285683" lat="32.2172899" lon="120.8010636" />
+  <node id="12395285685" lat="32.2168378" lon="120.8084736" />
+  <node id="12395285686" lat="32.2209590" lon="120.8047682" />
+  <node id="12395285687" lat="32.2214287" lon="120.8047119" />
+  <node id="12395285688" lat="32.2217487" lon="120.8050605" />
+  <node id="12395285689" lat="32.2211382" lon="120.8061445" />
+  <node id="12395285690" lat="32.2215343" lon="120.8059111" />
+  <node id="12395285691" lat="32.2217110" lon="120.8056398" />
+  <node id="12395285692" lat="32.2217968" lon="120.8053555" />
+  <node id="12395285693" lat="32.2216287" lon="120.8048496" />
+  <node id="12395285694" lat="32.2211849" lon="120.8046797" />
+  <node id="12395285695" lat="32.2207107" lon="120.8052403" />
+  <node id="12395285697" lat="32.2207451" lon="120.8056179" />
+  <node id="12395285698" lat="32.2208564" lon="120.8061501" />
+  <node id="12395285699" lat="32.2273590" lon="120.8043939" />
+  <node id="12395285700" lat="32.2252317" lon="120.8054583" />
+  <node id="12395312101" lat="32.2242656" lon="120.8063043" />
+  <node id="12395312102" lat="32.2236065" lon="120.8072920" />
+  <node id="12395312103" lat="32.2233641" lon="120.8078774" />
+  <node id="12395312104" lat="32.2231493" lon="120.8086622" />
+  <node id="12395312105" lat="32.2230458" lon="120.8101177" />
+  <node id="12395312106" lat="32.2232760" lon="120.8115416" />
+  <node id="12395312107" lat="32.2246323" lon="120.8174828" />
+  <node id="12395312108" lat="32.2195592" lon="120.8043202" />
+  <node id="12395312109" lat="32.2205165" lon="120.8053154" />
+  <node id="12395312110" lat="32.2214926" lon="120.8074441" />
+  <node id="12395312111" lat="32.2217400" lon="120.8077191" />
+  <node id="12395312112" lat="32.2219028" lon="120.8078862" />
+  <node id="12395312113" lat="32.2221390" lon="120.8079963" />
+  <node id="12395312114" lat="32.2227410" lon="120.8075751" />
+  <node id="12395312117" lat="32.2227527" lon="120.8072668" />
+  <node id="12395312118" lat="32.2226364" lon="120.8069994" />
+  <node id="12395312119" lat="32.2224666" lon="120.8068336" />
+  <node id="12395312120" lat="32.2222029" lon="120.8067466" />
+  <node id="12395312121" lat="32.2218951" lon="120.8067650" />
+  <node id="12395312123" lat="32.2207067" lon="120.8042456" />
+  <node id="12395312124" lat="32.2214035" lon="120.8044906" />
+  <node id="12395312125" lat="32.2221367" lon="120.8046352" />
+  <node id="12395312126" lat="32.2233705" lon="120.8044657" />
+  <node id="12395312127" lat="32.2239074" lon="120.8042531" />
+  <node id="12395312128" lat="32.2244352" lon="120.8039379" />
+  <node id="12395312129" lat="32.2252619" lon="120.8034803" />
+  <node id="12395312130" lat="32.2258133" lon="120.8032981" />
+  <node id="12395312131" lat="32.2288448" lon="120.8030685" />
+  <node id="12395312132" lat="32.2274000" lon="120.8033372" />
+  <node id="12395312133" lat="32.2258804" lon="120.8035934" />
+  <node id="12395312134" lat="32.2255197" lon="120.8037437" />
+  <node id="12395312135" lat="32.2251225" lon="120.8039893" />
+  <node id="12395312136" lat="32.2246220" lon="120.8044683" />
+  <node id="12395312137" lat="32.2233596" lon="120.8070953" />
+  <node id="12395312138" lat="32.2234257" lon="120.8145551" />
+  <node id="12395312139" lat="32.2225243" lon="120.8122503" />
+  <node id="12395312140" lat="32.2224410" lon="120.8110297" />
+  <node id="12395312141" lat="32.2225681" lon="120.8101646" />
+  <node id="12395312142" lat="32.2229093" lon="120.8086036" />
+  <node id="12395312145" lat="32.2220267" lon="120.8109917" />
+  <node id="12395312146" lat="32.2216613" lon="120.8099792" />
+  <node id="12395312147" lat="32.2210702" lon="120.8091831" />
+  <node id="12395312148" lat="32.2203708" lon="120.8086861" />
+  <node id="12395312149" lat="32.2195596" lon="120.8084607" />
+  <node id="12395312150" lat="32.2187479" lon="120.8084951" />
+  <node id="12395312151" lat="32.2166597" lon="120.8093001" />
+  <node id="12395312154" lat="32.2253173" lon="120.8052280" />
+  <node id="12395312155" lat="32.2245011" lon="120.8056027" />
+  <node id="12395312156" lat="32.2240230" lon="120.8058902" />
+  <node id="12395312157" lat="32.2235546" lon="120.8063661" />
+  <node id="12395312158" lat="32.2233117" lon="120.8067754" />
+  <node id="12395312159" lat="32.2230126" lon="120.8073280" />
+  <node id="12395312160" lat="32.2226580" lon="120.8079869" />
+  <node id="12395312161" lat="32.2223681" lon="120.8082954" />
+  <node id="12395312162" lat="32.2219883" lon="120.8086101" />
+  <node id="12395312163" lat="32.2215527" lon="120.8087471" />
+  <node id="12395312164" lat="32.2208603" lon="120.8086915" />
+  <node id="12395312165" lat="32.2204069" lon="120.8085145" />
+  <node id="12395312166" lat="32.2200395" lon="120.8081658" />
+  <node id="12395312167" lat="32.2196263" lon="120.8075003" />
+  <node id="12395312168" lat="32.2194199" lon="120.8065426" />
+  <node id="12395312169" lat="32.2191915" lon="120.8053833" />
+  <node id="12395312170" lat="32.2188010" lon="120.8040655" />
+  <node id="12395312172" lat="32.2178435" lon="120.8021020" />
+  <node id="12395312173" lat="32.2168606" lon="120.8006771" />
+  <node id="12395312174" lat="32.2154802" lon="120.7988692" />
+  <node id="12770917931" lat="32.2064321" lon="120.7900957" />
+  <node id="12770917932" lat="32.2064279" lon="120.7902503" />
+  <node id="12770917933" lat="32.2075372" lon="120.7911387" />
+  <node id="12770917934" lat="32.2074942" lon="120.7909363" />
+  <node id="12770917950" lat="32.2083327" lon="120.8145781" />
+  <node id="12770917951" lat="32.2083265" lon="120.8144180" />
+  <node id="12770917993" lat="32.2112185" lon="120.7942067" />
+  <node id="12770917994" lat="32.2109938" lon="120.7941614" />
+  <node id="12841440106" lat="32.2208304" lon="120.8063037" />
+  <node id="12841440107" lat="32.2220662" lon="120.8062431" />
+  <node id="12841440108" lat="32.2151110" lon="120.8100913" />
+  <node id="12841440109" lat="32.2223208" lon="120.8121141" />
+  <node id="12841440110" lat="32.2238210" lon="120.8157415" />
+  <node id="12841440111" lat="32.2239095" lon="120.8056271" />
+  <node id="12841440112" lat="32.2183440" lon="120.8018665" />
+  <node id="12841440113" lat="32.2198585" lon="120.8036169" />
+  <node id="12841440114" lat="32.2192833" lon="120.8058034" />
+  <node id="12841440120" lat="32.2194757" lon="120.8043943" />
+  <node id="12841440121" lat="32.2227861" lon="120.8102649" />
+  <node id="12841440122" lat="32.2231102" lon="120.8121579" />
+  <node id="12841440123" lat="32.2229830" lon="120.8121970" />
+  <node id="13372437398" lat="32.2280012" lon="120.8472980" />
+  <node id="13372437399" lat="32.2278312" lon="120.8472820" />
+  <node id="13372437400" lat="32.2284512" lon="120.8436316" />
+  <node id="13372437401" lat="32.2286052" lon="120.8414250" />
+  <node id="13372437402" lat="32.2284317" lon="120.8414345" />
+  <node id="13372437403" lat="32.2284992" lon="120.8392786" />
+  <node id="13372437404" lat="32.2284823" lon="120.8384188" />
+  <node id="13372437405" lat="32.2285139" lon="120.8351787" />
+  <node id="13372437406" lat="32.2286136" lon="120.8367983" />
+  <node id="13372437407" lat="32.2284463" lon="120.8368068" />
+  <node id="13372437408" lat="32.2283681" lon="120.8335505" />
+  <node id="13372437409" lat="32.2282118" lon="120.8336030" />
+  <node id="13372437410" lat="32.2278113" lon="120.8295832" />
+  <node id="13372437411" lat="32.2276592" lon="120.8296279" />
+  <node id="13372437412" lat="32.2275065" lon="120.8280646" />
+  <node id="13372437413" lat="32.2273445" lon="120.8281012" />
+  <node id="13372437418" lat="32.2190433" lon="120.8027967" />
+  <node id="13372437419" lat="32.2182400" lon="120.8074507" />
+  <node id="13372437420" lat="32.2181895" lon="120.8073271" />
+  <node id="13372437421" lat="32.2184470" lon="120.8070614" />
+  <node id="13372437422" lat="32.2163723" lon="120.8089925" />
+  <node id="13372437423" lat="32.2153735" lon="120.8094683" />
+  <node id="13372437425" lat="32.2148686" lon="120.8101106" />
+  <node id="13372437427" lat="32.2183093" lon="120.8084890" />
+  <node id="13372437428" lat="32.2183209" lon="120.8086281" />
+  <node id="13372437429" lat="32.2192033" lon="120.8084304" />
+  <node id="13372437430" lat="32.2199447" lon="120.8085385" />
+  <node id="13372437431" lat="32.2214009" lon="120.8095572" />
+  <node id="13372437432" lat="32.2218683" lon="120.8104502" />
+  <node id="13372437433" lat="32.2221594" lon="120.8115664" />
+  <node id="13372437434" lat="32.2225956" lon="120.8128368" />
+  <node id="13372437435" lat="32.2227169" lon="120.8128336" />
+  <node id="13372437436" lat="32.2224528" lon="120.8116837" />
+  <node id="13372437437" lat="32.2264024" lon="120.8048632" />
+  <node id="13372437438" lat="32.2247438" lon="120.8058135" />
+  <node id="13372437439" lat="32.2238940" lon="120.8067992" />
+  <node id="13372437440" lat="32.2230515" lon="120.8093020" />
+  <node id="13372437441" lat="32.2231056" lon="120.8107321" />
+  <node id="13372437442" lat="32.2219670" lon="120.8083374" />
+  <node id="13372437443" lat="32.2214238" lon="120.8068973" />
+  <node id="13372437444" lat="32.2201717" lon="120.8076281" />
+  <node id="13372437445" lat="32.2207548" lon="120.8072491" />
+  <node id="13372437446" lat="32.2201178" lon="120.8044860" />
+  <node id="13372437447" lat="32.2197761" lon="120.8038949" />
+  <node id="13372437448" lat="32.2194538" lon="120.8034308" />
+  <node id="13372437452" lat="32.2207917" lon="120.8049547" />
+  <node id="13372437453" lat="32.2210035" lon="120.8069736" />
+  <node id="13372437454" lat="32.2208937" lon="120.8070033" />
+  <node id="13372437455" lat="32.2228334" lon="120.8077156" />
+  <node id="13372437456" lat="32.2211984" lon="120.8087453" />
+  <node id="13372437457" lat="32.2243061" lon="120.8048991" />
+  <node id="13372437458" lat="32.2321181" lon="120.8019509" />
+  <node id="13372437459" lat="32.2318615" lon="120.8021651" />
+  <node id="13372437460" lat="32.2263902" lon="120.8034547" />
+  <node id="13372437461" lat="32.2265682" lon="120.8032001" />
+  <node id="13372437462" lat="32.2276886" lon="120.8031955" />
+  <node id="13372437463" lat="32.2294243" lon="120.8029325" />
+  <node id="13372437464" lat="32.2307496" lon="120.8024883" />
+  <node id="13372437465" lat="32.2248357" lon="120.8036861" />
+  <node id="13372437466" lat="32.2227588" lon="120.8045935" />
+  <node id="13372437469" lat="32.2186513" lon="120.8071906" />
+  <node id="13372437474" lat="32.2249689" lon="120.8187264" />
+  <node id="13372437475" lat="32.2248248" lon="120.8187136" />
+  <node id="13372437476" lat="32.2233640" lon="120.8134327" />
+  <node id="13372437478" lat="32.2241074" lon="120.8165748" />
+  <node id="13372437479" lat="32.2243266" lon="120.8173107" />
+  <node id="13372437480" lat="32.2245117" lon="120.8179063" />
+  <node id="13372437481" lat="32.2245919" lon="120.8178946" />
+  <node id="13372437482" lat="32.2247460" lon="120.8187179" />
+  <node id="13372437483" lat="32.2250866" lon="120.8200005" />
+  <node id="13984969528" lat="32.2278001" lon="120.8038390" />
+  <node id="13984969529" lat="32.2300810" lon="120.8027281" />
+  <node id="13984969530" lat="32.2367326" lon="120.7997508" />
+  <node id="13984969531" lat="32.2385062" lon="120.7989123" />
+  <node id="13984969532" lat="32.2384761" lon="120.7987647" />
+  <node id="13984969539" lat="32.2338202" lon="120.8012889" />
+  <node id="13984969540" lat="32.2183347" lon="120.8025768" />
+  <node id="13984969541" lat="32.2151002" lon="120.7981219" />
+  <node id="13984969542" lat="32.2160951" lon="120.7993789" />
+  <node id="13984969543" lat="32.2165548" lon="120.7997511" />
+  <node id="13984969545" lat="32.2194045" lon="120.8080198" />
+  <node id="13984969546" lat="32.2226290" lon="120.8077657" />
+  <node id="13984969547" lat="32.2224713" lon="120.8079318" />
+  <node id="13984969548" lat="32.2223064" lon="120.8079964" />
+  <node id="13984969549" lat="32.2222436" lon="120.8088524" />
+  <node id="13984969550" lat="32.2236232" lon="120.8130296" />
+  <node id="13984969551" lat="32.2233024" lon="120.8120906" />
+  <node id="13984969552" lat="32.2210551" lon="120.8043923" />
+  <node id="13984969565" lat="32.2195222" lon="120.8070786" />
+  <node id="13984969566" lat="32.2178191" lon="120.8018152" />
+  <node id="13984969567" lat="32.2183388" lon="120.8023522" />
+  <node id="13984969568" lat="32.2177839" lon="120.8011883" />
+  <node id="13984969577" lat="32.2187261" lon="120.8083088" />
+  <node id="13984969578" lat="32.2174845" lon="120.8088839" />
+  <node id="13984969579" lat="32.2174798" lon="120.8089552" />
+  <node id="13984969580" lat="32.2207325" lon="120.8088992" />
+  <node id="13984969581" lat="32.2198239" lon="120.8079038" />
+  <node id="14433652691" lat="32.2188669" lon="120.8047092" />
+  <node id="14433652692" lat="32.2190020" lon="120.8058065" />
+  <way id="225771024">
+    <nd ref="2345262590" />
+    <nd ref="2345262589" />
+    <nd ref="13984969532" />
+    <nd ref="13984969530" />
+    <nd ref="621223034" />
+    <nd ref="621223038" />
+    <nd ref="13984969539" />
+    <nd ref="13372437459" />
+    <nd ref="621223042" />
+    <nd ref="13984969528" />
+    <nd ref="9290376350" />
+    <nd ref="9290376352" />
+    <nd ref="679120543" />
+    <nd ref="9290376354" />
+    <nd ref="2345262585" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771825">
+    <nd ref="679120555" />
+    <nd ref="12841440107" />
+    <nd ref="9290376353" />
+    <nd ref="679120537" />
+    <nd ref="9290376351" />
+    <nd ref="679120538" />
+    <nd ref="8913937494" />
+    <nd ref="8913937493" />
+    <nd ref="9290376343" />
+    <nd ref="8913937492" />
+    <nd ref="9290376342" />
+    <nd ref="679120545" />
+    <nd ref="13984969531" />
+    <nd ref="679120547" />
+    <nd ref="2345262591" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771826">
+    <nd ref="2345262583" />
+    <nd ref="679120555" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771827">
+    <nd ref="2345262585" />
+    <nd ref="2345262584" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771828">
+    <nd ref="621223044" />
+    <nd ref="2345262581" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771829">
+    <nd ref="2345304523" />
+    <nd ref="679120529" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771830">
+    <nd ref="2345262582" />
+    <nd ref="679120553" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771831">
+    <nd ref="621223028" />
+    <nd ref="2345304522" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771832">
+    <nd ref="2345262584" />
+    <nd ref="6004390571" />
+    <nd ref="621223044" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771833">
+    <nd ref="679120553" />
+    <nd ref="9290376357" />
+    <nd ref="2345262583" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771834">
+    <nd ref="2345304522" />
+    <nd ref="621223030" />
+    <nd ref="2345282907" />
+    <nd ref="9290376373" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771835">
+    <nd ref="679120529" />
+    <nd ref="9290376370" />
+    <nd ref="679120530" />
+    <nd ref="9290376369" />
+    <nd ref="2345262577" />
+    <nd ref="9290376367" />
+    <nd ref="9290376364" />
+    <nd ref="679120533" />
+    <nd ref="12770917950" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225771836">
+    <nd ref="12770917951" />
+    <nd ref="621223024" />
+    <nd ref="9290376365" />
+    <nd ref="9290376366" />
+    <nd ref="621223025" />
+    <nd ref="9290376368" />
+    <nd ref="2345262576" />
+    <nd ref="9290376371" />
+    <nd ref="621223028" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="225773416">
+    <nd ref="9290376374" />
+    <nd ref="679120535" />
+    <nd ref="2345304521" />
+    <nd ref="2345304523" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="636778917">
+    <nd ref="6004376801" />
+    <nd ref="6004376668" />
+    <nd ref="8913937500" />
+    <nd ref="12770917993" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="821908422">
+    <nd ref="12770917994" />
+    <nd ref="8913937501" />
+    <nd ref="6004376790" />
+    <nd ref="7674294613" />
+    <nd ref="12395312174" />
+    <nd ref="8913937499" />
+    <nd ref="12395285683" />
+    <nd ref="13984969566" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1176383755">
+    <nd ref="9320004043" />
+    <nd ref="13372437398" />
+    <nd ref="13372437400" />
+    <nd ref="13372437401" />
+    <nd ref="9320004042" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1176383756">
+    <nd ref="13372437403" />
+    <nd ref="13372437402" />
+    <nd ref="9320004050" />
+    <nd ref="13372437399" />
+    <nd ref="9320004051" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1339995027">
+    <nd ref="12395285676" />
+    <nd ref="12395285675" />
+    <nd ref="14433652691" />
+    <nd ref="12395285674" />
+    <nd ref="12395285671" />
+    <nd ref="14433652692" />
+    <nd ref="12395285673" />
+    <nd ref="12395285670" />
+    <nd ref="12395285672" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995028">
+    <nd ref="12841440121" />
+    <nd ref="12395285678" />
+    <nd ref="13984969549" />
+    <nd ref="13372437442" />
+    <nd ref="12395312110" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995029">
+    <nd ref="12395285695" />
+    <nd ref="13372437452" />
+    <nd ref="12395285686" />
+    <nd ref="12395285694" />
+    <nd ref="12395285687" />
+    <nd ref="12395285693" />
+    <nd ref="12395285688" />
+    <nd ref="12395285692" />
+    <nd ref="12395285691" />
+    <nd ref="12395285690" />
+    <nd ref="12395285689" />
+    <nd ref="12841440106" />
+    <nd ref="9290376356" />
+    <nd ref="13372437469" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995030">
+    <nd ref="9290376345" />
+    <nd ref="8913937495" />
+    <nd ref="8913937496" />
+    <nd ref="8913937491" />
+    <nd ref="9290376341" />
+    <nd ref="679120545" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995031">
+    <nd ref="12395312107" />
+    <nd ref="12395285679" />
+    <nd ref="13984969550" />
+    <nd ref="12395312106" />
+    <nd ref="13372437441" />
+    <nd ref="12395312105" />
+    <nd ref="13372437440" />
+    <nd ref="12395312104" />
+    <nd ref="12395312103" />
+    <nd ref="12395312102" />
+    <nd ref="13372437439" />
+    <nd ref="12395312101" />
+    <nd ref="13372437438" />
+    <nd ref="12395285700" />
+    <nd ref="13372437437" />
+    <nd ref="12395285699" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995032">
+    <nd ref="13984969577" />
+    <nd ref="13984969545" />
+    <nd ref="13372437444" />
+    <nd ref="13372437445" />
+    <nd ref="13372437443" />
+    <nd ref="12395312121" />
+    <nd ref="12395312120" />
+    <nd ref="12395312119" />
+    <nd ref="12395312118" />
+    <nd ref="12395312117" />
+    <nd ref="12395312114" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995033">
+    <nd ref="12395312131" />
+    <nd ref="13372437462" />
+    <nd ref="13372437461" />
+    <nd ref="12395312130" />
+    <nd ref="12395312129" />
+    <nd ref="13372437465" />
+    <nd ref="12395312128" />
+    <nd ref="12395312127" />
+    <nd ref="12395312126" />
+    <nd ref="13372437466" />
+    <nd ref="12395312125" />
+    <nd ref="12395312124" />
+    <nd ref="13984969552" />
+    <nd ref="12395312123" />
+    <nd ref="12841440113" />
+    <nd ref="13372437418" />
+    <nd ref="12841440112" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995034">
+    <nd ref="12395312137" />
+    <nd ref="12395312142" />
+    <nd ref="12395312141" />
+    <nd ref="12395312140" />
+    <nd ref="13372437436" />
+    <nd ref="12395312139" />
+    <nd ref="13372437435" />
+    <nd ref="12395312138" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995035">
+    <nd ref="12395312150" />
+    <nd ref="13372437429" />
+    <nd ref="12395312149" />
+    <nd ref="13372437430" />
+    <nd ref="12395312148" />
+    <nd ref="13984969580" />
+    <nd ref="12395312147" />
+    <nd ref="13372437431" />
+    <nd ref="12395312146" />
+    <nd ref="13372437432" />
+    <nd ref="12395312145" />
+    <nd ref="13372437433" />
+    <nd ref="12841440109" />
+    <nd ref="13372437434" />
+    <nd ref="12395312138" />
+    <nd ref="12841440110" />
+    <nd ref="13372437478" />
+    <nd ref="13372437479" />
+    <nd ref="13372437480" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995036">
+    <nd ref="12395312165" />
+    <nd ref="12395312164" />
+    <nd ref="13372437456" />
+    <nd ref="12395312163" />
+    <nd ref="12395312162" />
+    <nd ref="12395312161" />
+    <nd ref="12395312160" />
+    <nd ref="13372437455" />
+    <nd ref="12395312159" />
+    <nd ref="12395312158" />
+    <nd ref="12395312157" />
+    <nd ref="12395312156" />
+    <nd ref="12395312155" />
+    <nd ref="12395312154" />
+    <nd ref="12395285699" />
+    <nd ref="9290376345" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1339995133">
+    <nd ref="621223038" />
+    <nd ref="13372437458" />
+    <nd ref="13372437464" />
+    <nd ref="13984969529" />
+    <nd ref="13372437463" />
+    <nd ref="12395312131" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1340515108">
+    <nd ref="12395312110" />
+    <nd ref="12395285698" />
+    <nd ref="12395312109" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1379176356">
+    <nd ref="12770917931" />
+    <nd ref="6004376996" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176357">
+    <nd ref="6004376844" />
+    <nd ref="12770917932" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176358">
+    <nd ref="12770917932" />
+    <nd ref="6004376658" />
+    <nd ref="12770917933" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176359">
+    <nd ref="12770917934" />
+    <nd ref="12770917931" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176363">
+    <nd ref="9290376363" />
+    <nd ref="679120534" />
+    <nd ref="2345262580" />
+    <nd ref="6004390553" />
+    <nd ref="13372437425" />
+    <nd ref="9290376359" />
+    <nd ref="2345262582" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176364">
+    <nd ref="2345262581" />
+    <nd ref="13372437422" />
+    <nd ref="621223046" />
+    <nd ref="9290376360" />
+    <nd ref="2345262579" />
+    <nd ref="2345262578" />
+    <nd ref="9290376362" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176365">
+    <nd ref="12770917950" />
+    <nd ref="9290376363" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176366">
+    <nd ref="9290376362" />
+    <nd ref="12770917951" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="沈海高速" />
+    <tag k="name:en" v="Shenhai Expressway" />
+    <tag k="name:zh-Hant" v="瀋海高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="G15" />
+    <tag k="source" v="GPS" />
+    <tag k="start_date" v="2005-11-01" />
+    <tag k="surface" v="asphalt" />
+    <tag k="toll" v="yes" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176381">
+    <nd ref="8913937502" />
+    <nd ref="6004376662" />
+    <nd ref="12770917934" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176382">
+    <nd ref="12770917933" />
+    <nd ref="6004376641" />
+    <nd ref="8913937503" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176383">
+    <nd ref="12770917993" />
+    <nd ref="8913937502" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1379176384">
+    <nd ref="8913937503" />
+    <nd ref="12770917994" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1387163859">
+    <nd ref="12395312131" />
+    <nd ref="12395312132" />
+    <nd ref="13372437460" />
+    <nd ref="12395312133" />
+    <nd ref="12395312134" />
+    <nd ref="12395312135" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1387163860">
+    <nd ref="12395312135" />
+    <nd ref="12395312136" />
+    <nd ref="13372437457" />
+    <nd ref="12841440111" />
+    <nd ref="12395312137" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1387163861">
+    <nd ref="12395312174" />
+    <nd ref="12395312173" />
+    <nd ref="12395312172" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1387163862">
+    <nd ref="12841440114" />
+    <nd ref="12395312168" />
+    <nd ref="13984969565" />
+    <nd ref="12395312167" />
+    <nd ref="13984969581" />
+    <nd ref="12395312166" />
+    <nd ref="12395312165" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1387163864">
+    <nd ref="12395285680" />
+    <nd ref="13984969542" />
+    <nd ref="6004376801" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1387163865">
+    <nd ref="12395312114" />
+    <nd ref="13984969546" />
+    <nd ref="13984969547" />
+    <nd ref="13984969548" />
+    <nd ref="12395312113" />
+    <nd ref="12395312112" />
+    <nd ref="12395312111" />
+    <nd ref="12395312110" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1387163866">
+    <nd ref="12395285679" />
+    <nd ref="13984969551" />
+    <nd ref="12841440121" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1387163867">
+    <nd ref="12841440122" />
+    <nd ref="9320004030" />
+    <nd ref="9320004029" />
+    <nd ref="13372437453" />
+    <nd ref="9320004035" />
+    <nd ref="12395312108" />
+    <nd ref="10836464590" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1387163868">
+    <nd ref="6004376828" />
+    <nd ref="12841440120" />
+    <nd ref="9320004032" />
+    <nd ref="13372437454" />
+    <nd ref="9320004036" />
+    <nd ref="9320004033" />
+    <nd ref="12841440123" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1387163869">
+    <nd ref="12395285698" />
+    <nd ref="12395285697" />
+    <nd ref="12395285695" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1458118376">
+    <nd ref="13372437475" />
+    <nd ref="9320004034" />
+    <nd ref="9320004048" />
+    <nd ref="13372437413" />
+    <nd ref="13372437411" />
+    <nd ref="9320004049" />
+    <nd ref="13372437409" />
+    <nd ref="9504075746" />
+    <nd ref="13372437407" />
+    <nd ref="13372437404" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1458118377">
+    <nd ref="9320004041" />
+    <nd ref="13372437406" />
+    <nd ref="13372437405" />
+    <nd ref="13372437408" />
+    <nd ref="9320004040" />
+    <nd ref="13372437410" />
+    <nd ref="13372437412" />
+    <nd ref="9320004039" />
+    <nd ref="9320004031" />
+    <nd ref="13372437474" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1458118378">
+    <nd ref="9320004042" />
+    <nd ref="9320004041" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1458118379">
+    <nd ref="13372437404" />
+    <nd ref="13372437403" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1458118380">
+    <nd ref="12395285676" />
+    <nd ref="12395312170" />
+    <nd ref="12395312169" />
+    <nd ref="12841440114" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1458118381">
+    <nd ref="12395312109" />
+    <nd ref="13372437446" />
+    <nd ref="13372437447" />
+    <nd ref="13372437448" />
+    <nd ref="13372437418" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1458118388">
+    <nd ref="9320004037" />
+    <nd ref="12395312107" />
+    <nd ref="10311278374" />
+    <nd ref="12841440122" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1458118389">
+    <nd ref="13372437474" />
+    <nd ref="9320004037" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1458118390">
+    <nd ref="12841440123" />
+    <nd ref="13372437476" />
+    <nd ref="10311278373" />
+    <nd ref="13372437481" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1458118391">
+    <nd ref="13372437481" />
+    <nd ref="13372437475" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1458118392">
+    <nd ref="13372437482" />
+    <nd ref="13372437483" />
+    <nd ref="9320004034" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1458118393">
+    <nd ref="13372437480" />
+    <nd ref="13372437482" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813725">
+    <nd ref="12395312172" />
+    <nd ref="12395285676" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813726">
+    <nd ref="10836464590" />
+    <nd ref="13984969567" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1534813727">
+    <nd ref="13984969567" />
+    <nd ref="12395285680" />
+    <tag k="alt_name" v="南通绕城高速" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1534813728">
+    <nd ref="13984969566" />
+    <nd ref="13984969540" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="layer" v="1" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1534813729">
+    <nd ref="13984969540" />
+    <nd ref="6004376828" />
+    <tag k="highway" v="motorway" />
+    <tag k="name" v="通锡高速" />
+    <tag k="name:en" v="Tongxi Expressway" />
+    <tag k="name:zh-Hant" v="通錫高速" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="S19" />
+    <tag k="start_date" v="2019-09-28" />
+    <tag k="surface" v="asphalt" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="120" />
+  </way>
+  <way id="1534813730">
+    <nd ref="13984969568" />
+    <nd ref="13984969543" />
+    <nd ref="13984969541" />
+    <nd ref="6004376801" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813731">
+    <nd ref="12841440112" />
+    <nd ref="13984969568" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813732">
+    <nd ref="13372437419" />
+    <nd ref="12395285685" />
+    <nd ref="9290376358" />
+    <nd ref="13372437423" />
+    <nd ref="9290376360" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813733">
+    <nd ref="13372437469" />
+    <nd ref="13372437419" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813734">
+    <nd ref="12395312151" />
+    <nd ref="13984969578" />
+    <nd ref="13372437427" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813735">
+    <nd ref="13372437427" />
+    <nd ref="13984969577" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813736">
+    <nd ref="6004390553" />
+    <nd ref="12841440108" />
+    <nd ref="12395312151" />
+    <nd ref="13984969579" />
+    <nd ref="13372437428" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813737">
+    <nd ref="13372437428" />
+    <nd ref="12395312150" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813738">
+    <nd ref="13372437420" />
+    <nd ref="12395285685" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+  <way id="1534813739">
+    <nd ref="12395285672" />
+    <nd ref="13372437421" />
+    <nd ref="13372437420" />
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="layer" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="lanes" v="1" />
+    <tag k="maxspeed" v="60" />
+  </way>
+</osm>
