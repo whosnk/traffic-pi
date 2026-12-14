@@ -72,13 +72,16 @@ function stopBarStyle(state: string): { core: string; glow: string } {
   if (state === "y" || state === "Y") {
     return { core: "#f59e0b", glow: "rgba(245, 158, 11, 0.38)" };
   }
-  return { core: "#ef4444", glow: "rgba(239, 68, 68, 0.32)" };
+  if (state === "r" || state === "R") {
+    return { core: "#ef4444", glow: "rgba(239, 68, 68, 0.32)" };
+  }
+  return { core: "#64748b", glow: "rgba(100, 116, 139, 0.32)" };
 }
 
-function ringArcColor(light: "G" | "y" | "r"): string {
+function ringArcColor(light: AbstreetSignalMarkerItem["liveLight"]): string {
   if (light === "y") return "#d97706";
   if (light === "r") return "#dc2626";
-  return "#059669";
+  return light === "G" ? "#059669" : "#64748b";
 }
 
 /**
@@ -239,7 +242,7 @@ export function AbstreetSignalMarkers({
         const radius = camera.zoom >= 2.0 ? 11.5 : 9.5;
         const estMax = Math.max(remaining, (m.liveCycleSec ?? 60) * 0.45, 12);
         const frac = Math.max(0.08, Math.min(1, remaining / estMax));
-        const arcColor = ringArcColor(m.liveLight ?? "G");
+        const arcColor = ringArcColor(m.liveLight);
 
         ctx.save();
         // Clean translucent white disc

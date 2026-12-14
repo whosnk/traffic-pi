@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import math
+import re
 import tempfile
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -312,7 +313,84 @@ def _signal_links(net):
     return links
 
 
-def extract_micro_geometry(net, projector, edge_id_to_road_id) -> dict:
+def _road_markings(edges, projector, edge_id_to_road_id, edge_names):
+    by_nodes = defaultdict(list)
+    neighbors = defaultdict(set)
+    names = {}
+    for edge in edges:
+        eid = edge.getID()
+        a, b = edge.getFromNode(), edge.getToNode()
+        by_nodes[a, b].append(edge)
+        neighbors[a].add(b)
+        neighbors[b].add(a)
+        for name in (edge.getName(), edge_names.get(eid, '')):
+            name = name.strip()
+            if name and name != eid and not re.fullmatch(r'r_\d+_[fb]|[?？\s]+|[+-]?\d+(?:#\d+)?', name):
+                names[eid] = name
+                break
+
+    geom = sumolib.geomhelper
+    medians, crosswalks, labels, paired = [], [], {}, set()
+    for edge in edges:
+        eid = edge.getID()
+        a, b = edge.getFromNode(), edge.getToNode()
+        lanes = edge.getLanes()
+        opposite = [e for e in by_nodes[b, a] if e != edge]
+        reverse = [e for e in opposite if e.getID() not in paired]
+        if eid not in paired and reverse:
+            other = min(reverse, key=lambda e: (edge_id_to_road_id[e.getID()] != edge_id_to_road_id[eid], e.getID()))
+            first, second = lanes[-1].getShape(), other.getLanes()[-1].getShape()[::-1]
+            lengths = [geom.polyLength(shape) for shape in (first, second)]
+            if min(lengths) > 0:
+                count = max(len(first), len(second), math.ceil(max(lengths) / 8) + 1)
+                mid = []
+                for i in range(count):
+                    x1, y1 = geom.positionAtShapeOffset(first, lengths[0] * i / (count - 1))
+                    x2, y2 = geom.positionAtShapeOffset(second, lengths[1] * i / (count - 1))
+                    mid.append(((x1 + x2) / 2, (y1 + y2) / 2))
+                edge_ids = [eid, other.getID()]
+                medians.append(dict(edgeIds=edge_ids, coords=projector.shape(mid)))
+                paired.update(edge_ids)
+
+        shape = lanes[0].getShape()
+        for node, end, inward in ((a, 0, shape[1:]), (b, -1, shape[-2::-1])):
+            if len(neighbors[node]) < 3 and not signalized(node):
+                continue
+            x, y = shape[end]
+            inner = next((p for p in inward if p != (x, y)), None)
+            if inner is None:
+                continue
+            dx, dy = x - inner[0], y - inner[1]
+            length = math.hypot(dx, dy)
+            dx, dy = dx / length, dy / length
+            # The inner lane is left of traffic at both ends of the edge.
+            sign = 1 if end == -1 else -1
+            nx, ny = -dy * sign, dx * sign
+            ix, iy = lanes[-1].getShape()[end]
+            half_out, half_in = lanes[0].getWidth() / 2, lanes[-1].getWidth() / 2
+            # Project the one-meter direction before quantizing the mouth coordinates.
+            origin = projector.convert(x, y)
+            step = projector.convert(x + dx, y + dy)
+            crosswalks.append(dict(
+                p1=projector(x - nx * half_out + dx * 0.6, y - ny * half_out + dy * 0.6),
+                p2=projector(ix + nx * half_in + dx * 0.6, iy + ny * half_in + dy * 0.6),
+                dirX=step[0] - origin[0], dirY=step[1] - origin[1], depthM=3.2))
+
+        name = names.get(eid) or next((names[e.getID()] for e in opposite if e.getID() in names), None)
+        road_id = min(edge_id_to_road_id[e.getID()] for e in [edge, *opposite])
+        name = name or f'路段 {road_id}'
+        length = geom.polyLength(shape)
+        if length > labels.get(name, (0,))[0]:
+            x, y = geom.positionAtShapeOffset(shape, length / 2)
+            coords = projector(x, y)
+            bx, by = projector.convert(*geom.positionAtShapeOffset(shape, max(0, length / 2 - 3)))
+            ax, ay = projector.convert(*geom.positionAtShapeOffset(shape, min(length, length / 2 + 3)))
+            angle = math.degrees(math.atan2(ay - by, (ax - bx) * math.cos(math.radians(coords[1]))))
+            labels[name] = (length, dict(name=name, coords=coords, angleDeg=angle))
+    return medians, crosswalks, [label for _, label in labels.values()]
+
+
+def extract_micro_geometry(net, projector, edge_id_to_road_id, edge_names=None) -> dict:
     edges = road_edges(net)
     lanes, arcs, junctions, stops = [], {}, [], {}
     points = []
@@ -364,8 +442,10 @@ def extract_micro_geometry(net, projector, edge_id_to_road_id) -> dict:
             points.extend((p1, p2))
             stops[key] = dict(laneId=lane.getID(), tlsId=tls_id, linkIndex=index, p1=p1, p2=p2)
     bounds = bounds_of(points)
+    medians, crosswalks, labels = _road_markings(edges, projector, edge_id_to_road_id, edge_names or {})
     return dict(subnetworkEdgeIds=[e.getID() for e in edges], bounds=bounds, center=bounds_center(bounds),
-                junctionPolygons=junctions, lanes=lanes, turnArcs=list(arcs.values()), stopLines=[stops[k] for k in sorted(stops)])
+                junctionPolygons=junctions, lanes=lanes, turnArcs=list(arcs.values()), stopLines=[stops[k] for k in sorted(stops)],
+                centerMedians=medians, crosswalks=crosswalks, roadLabels=labels)
 
 
 def extract_signals_meta(net) -> list[dict]:

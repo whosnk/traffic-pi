@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from integrations.local_sumo.geometry import GeoProjector, generate_context_buildings
+from integrations.local_sumo.geometry import GeoProjector, extract_micro_geometry, generate_context_buildings
 from integrations.local_sumo.solver import (_build_local_network, _extract_signal_bars, _extract_subnetwork_intersections,
                                            libsumo, solve, sumolib)
 
@@ -125,8 +125,17 @@ class AbstreetStage1Test(unittest.TestCase):
         result = self.result
         micro = result['canvasMicroGeometry']
         self.assertEqual(result['canvasCenter'], micro['center'])
-        for key in ('lanes', 'junctionPolygons', 'stopLines', 'turnArcs'):
+        for key in ('lanes', 'junctionPolygons', 'stopLines', 'turnArcs', 'centerMedians', 'crosswalks', 'roadLabels'):
             self.assertTrue(micro[key], key)
+        medians = micro['centerMedians']
+        self.assertEqual(len({eid for median in medians for eid in median['edgeIds']}), len(medians) * 2)
+        self.assertTrue(all(len(median['coords']) >= 2 for median in medians))
+        self.assertTrue(all(c['depthM'] == 3.2 and c['p1'] != c['p2'] and math.hypot(c['dirX'], c['dirY']) > 0
+                            for c in micro['crosswalks']))
+        names = [label['name'] for label in micro['roadLabels']]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertTrue(set(names) & {r['name'] for r in self.network['roads']})
+        self.assertTrue(all(not name.startswith('r_') and name != '???' for name in names))
         self.assertTrue(all(meta['phases'] for meta in result['canvasSignalsMeta']))
         self.assertTrue(result['canvasSignalsMeta'])
         self.assertEqual(len(result['canvasStopLineStateIndices']), len(micro['stopLines']))
@@ -144,6 +153,23 @@ class AbstreetStage1Test(unittest.TestCase):
         for lane_id, fraction in tracked:
             self.assertGreater(lengths[lane_id], 0)
             self.assertTrue(0 <= fraction <= 1)
+
+    def test_center_median_resamples_unequal_lane_shapes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, edge_meta = _build_local_network(self.network, Path(tmp))
+            net = sumolib.net.readNet(str(path), withInternal=True)
+        projector = GeoProjector(net, subnetwork=self.network)
+        ids = {eid: meta['roadId'] for eid, meta in edge_meta.items()}
+        rid = self.network['targetRoadId']
+        forward, backward = f'r_{rid}_f', f'r_{rid}_b'
+        names = {forward: '新华路', backward: '???'}
+        before = extract_micro_geometry(net, projector, ids, names)
+        lane = net.getEdge(backward).getLanes()[-1]
+        a, b, *rest = lane.getShape3D()
+        lane.setShape([a, tuple((x + y) / 2 for x, y in zip(a, b)), b, *rest])
+        after = extract_micro_geometry(net, projector, ids, names)
+        self.assertEqual(after['centerMedians'], before['centerMedians'])
+        self.assertEqual([label['name'] for label in after['roadLabels']].count('新华路'), 1)
 
     def test_overlay_skips_bidirectional_straight_split_unless_selected(self):
         first, *roads = self.network['roads']

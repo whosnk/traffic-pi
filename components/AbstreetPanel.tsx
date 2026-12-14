@@ -24,7 +24,6 @@ import {
   AbstreetSignalMarkers,
   type AbstreetCamera,
   type AbstreetSignalMarkerItem,
-  type AbstreetStopBarItem,
   type AbstreetSurfaceNode,
 } from "./AbstreetSignalMarkers";
 import { SumoParamsDrawer } from "./SumoParamsDrawer";
@@ -38,8 +37,7 @@ import {
   buildInterpolatedSumoOverlayPayload,
   buildLocalSumoMitigationTask,
   candidateSignalOverride,
-  getAllTlsCountdowns,
-  resolveLocalFramePair,
+  getLocalSumoSignalFrame,
   runLocalSumoSolve,
   type LocalSumoResult,
   type LocalSumoStrategy,
@@ -826,14 +824,13 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
     collectBoundarySnapshot,
   ]);
 
+  const signalFrame = useMemo(() => localSumo
+    ? getLocalSumoSignalFrame(localSumo, sumoRound, sumoClockSec)
+    : null, [localSumo, sumoRound, sumoClockSec]);
+
   const surfaceSignalMarkers = useMemo<AbstreetSignalMarkerItem[]>(() => {
     if (!city || !showSignalMarkers) return [];
-    const countdownById = new Map<number, { phaseIdx: number; remainingSec: number; cycleSec: number }>();
-    if (localSumo) {
-      for (const item of getAllTlsCountdowns(localSumo, sumoRound, sumoClockSec)) {
-        countdownById.set(item.intersectionId, item);
-      }
-    }
+    const countdownById = new Map(signalFrame?.countdowns.map(item => [item.intersectionId, item]));
     const solvedSourceById = new Map<number, { enabled: boolean; source: "osm" | "auto_guessed" | "user_override" | "none" }>();
     for (const cfg of localSumo?.signalConfigs ?? []) {
       solvedSourceById.set(cfg.intersectionId, { enabled: cfg.enabled, source: cfg.source });
@@ -862,13 +859,6 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
 
       if (!enabled) continue;
       const live = countdownById.get(node.id);
-      const liveLight: "G" | "y" | "r" | undefined = live
-        ? live.remainingSec <= 3.5
-          ? "y"
-          : live.phaseIdx % 2 === 0
-            ? "G"
-            : "r"
-        : undefined;
       out.push({
         id: node.id,
         x: node.x,
@@ -879,30 +869,13 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
               livePhaseIdx: live.phaseIdx,
               liveRemainingSec: live.remainingSec,
               liveCycleSec: live.cycleSec,
-              liveLight,
+              liveLight: live.liveLight,
             }
           : {}),
       });
     }
     return out;
-  }, [city, showSignalMarkers, surfaceNodes, signalStore, localSumo, sumoRound, sumoClockSec]);
-
-  const liveStopBars = useMemo<AbstreetStopBarItem[]>(() => {
-    if (!city || !showSignalMarkers || !localSumo?.signalBars?.length) return [];
-    const frames =
-      sumoRound === "baseline"
-        ? localSumo.playback.baselineFrames
-        : localSumo.playback.candidateFrames;
-    const { frameA } = resolveLocalFramePair(frames, sumoClockSec);
-    const sigStr = frameA?.s ?? "";
-    return localSumo.signalBars.map((bar, idx) => ({
-      x1: bar[0],
-      y1: bar[1],
-      x2: bar[2],
-      y2: bar[3],
-      state: sigStr[idx] ?? "r",
-    }));
-  }, [city, showSignalMarkers, localSumo, sumoRound, sumoClockSec]);
+  }, [city, showSignalMarkers, surfaceNodes, signalStore, localSumo, signalFrame]);
   useEffect(()=>{const close=()=>{objectVersion.current++;setSelectedObject(null);window.dispatchEvent(new Event("traffic-close-object"));};window.addEventListener("traffic-dismiss-object",close);return()=>window.removeEventListener("traffic-dismiss-object",close);},[]);
   useEffect(()=>{anchorDirty.current=true;},[selectedRoad,size.width,size.height]);
   useEffect(()=>{const change=()=>setPageVisible(!document.hidden);change();document.addEventListener("visibilitychange",change);return()=>document.removeEventListener("visibilitychange",change);},[]);
@@ -1600,7 +1573,7 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
             camera={mapCamera}
             viewport={size}
             markers={surfaceSignalMarkers}
-            liveStopBars={liveStopBars}
+            liveStopBars={showSignalMarkers ? signalFrame?.signals : undefined}
             subnetworkIntersections={subnetworkIntersections}
             selectedIntersectionId={selectedObject?.kind === "intersection" ? selectedObject.id : null}
             onSelectIntersection={(intersectionId) => {
@@ -1806,8 +1779,8 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
         }
         autoGuessSignals={signalStore.autoGuessEnabled}
         liveSignalCountdown={
-          selectedObject.kind === "intersection" && localSumo
-            ? getAllTlsCountdowns(localSumo, sumoRound, sumoClockSec).find(
+          selectedObject.kind === "intersection" && signalFrame
+            ? signalFrame.countdowns.find(
                 (t) => t.intersectionId === selectedObject.id,
               ) ?? null
             : null

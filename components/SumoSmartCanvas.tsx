@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
   fetchSumoMacroNetwork,
@@ -20,7 +20,9 @@ import {
   createBaseMapStyle,
   THEME_PALETTES,
 } from "@/lib/sumo-map-style";
+import { buildRoadSurfaces } from "@/lib/sumo-road-surfaces";
 import type {
+  InterpolatedVehicle,
   SumoCanvasFrame,
   SumoCanvasSolveResult,
   SumoCanvasStrategy,
@@ -34,7 +36,7 @@ import { mitigationStore, useMitigationTask } from "@/lib/mitigation-store";
 import { trafficResultStore } from "@/lib/traffic-results";
 import { summarizeComparisonKpis } from "@/lib/traffic-visuals";
 import type { TrafficScenario } from "@/lib/traffic-scenarios";
-import { drawSumoVehicleOverlay } from "./SumoVehicleOverlay";
+import { drawSumoVehicleOverlay, hitVehicle, vehicleStatus, VEHICLE_STATUS, type OverlayDrawInput, type VehicleHitTarget } from "./SumoVehicleOverlay";
 import { MitigationPanel } from "./MitigationPanel";
 import { TrafficReportButton } from "./TrafficReportButton";
 import styles from "./SumoSmartCanvas.module.css";
@@ -127,11 +129,56 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const savedCamera = useRef<{ center: [number, number]; zoom: number; pitch: number; bearing: number } | null>(null);
+  const pendingOverlay = useRef<OverlayDrawInput | null>(null);
+  const pointerIds = useRef(new Set<number>());
+  const wheelUntil = useRef(0);
+  const layersRef = useRef<HTMLDivElement>(null);
+  const layersButtonRef = useRef<HTMLButtonElement>(null);
+  const layersPanelId = useId();
+  const hitTargets = useRef<VehicleHitTarget[]>([]);
+  const followedVehicleId = useRef<string | null>(null);
+  const orbitRef = useRef(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [orbiting, setOrbiting] = useState(false);
+  const [telemetry, setTelemetry] = useState<{ vehicle: InterpolatedVehicle; present: boolean } | null>(null);
+
+  const stopOrbit = useCallback(() => {
+    if (!orbitRef.current) return;
+    orbitRef.current = false;
+    setOrbiting(false);
+  }, []);
+
+  const stopFollowing = useCallback(() => {
+    followedVehicleId.current = null;
+    setTelemetry(null);
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!layersRef.current?.contains(event.target as Node)) setLayersOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (layersOpen) layersButtonRef.current?.focus();
+      setLayersOpen(false);
+      stopOrbit();
+      stopFollowing();
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [active, layersOpen, stopFollowing, stopOrbit]);
 
   const [scenarioId, setScenarioId] = useState<string>("nanjing_south_ride_hailing");
   const [theme, setTheme] = useState<SumoCanvasTheme>("dark");
   const [pitch25d, setPitch25d] = useState(true);
   const [showBuildings, setShowBuildings] = useState(true);
+  const [fineRoads, setFineRoads] = useState(false);
   const [showOsmUnderlay, setShowOsmUnderlay] = useState(false);
   const [hops, setHops] = useState<1 | 2 | 3>(2);
   const [strategy, setStrategy] = useState<SumoCanvasStrategy>("auto");
@@ -147,9 +194,9 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
   const twinSubnetwork = twin?.subnetwork, twinResult = twin?.result;
   const projectedTwin = useMemo(() => twinSubnetwork ? projectTwin(twinSubnetwork, twinResult ?? null) : null, [twinSubnetwork, twinResult]);
   const macro = projectedTwin?.macro ?? scenarioMacro;
+  const osmUnderlay = showOsmUnderlay && !(twin ? macro?.synthetic : scenarioId === "four_intersections");
   const [macroLoading, setMacroLoading] = useState(false);
   const [mapReady, setMapReady] = useState(false);
-  const [zoomReadout, setZoomReadout] = useState(14.2);
   const autoSolvedScenarioRef = useRef<string>("");
 
   const [scenarioSolve, setSolveResult] = useState<SumoCanvasSolveResult | null>(null);
@@ -198,6 +245,12 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
   liveCurrRef.current = liveCurrFrame;
 
   const activeMicroGeometry = mode === "live" ? liveGeometry : solveResult?.microGeometry ?? null;
+  const roadSurfaces = useMemo(() => {
+    if (!fineRoads || !activeMicroGeometry) return null;
+    const roads = buildRoadSurfaces(activeMicroGeometry);
+    const count = roads.surfaces.features.length;
+    return count > 0 && count === activeMicroGeometry.lanes.length ? roads : null;
+  }, [fineRoads, activeMicroGeometry]);
 
   const { lanePolylines, laneLengths } = useMemo(() => {
     const polylines = buildLanePolylineMap(activeMicroGeometry);
@@ -252,12 +305,16 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
       setClockSec(clockRef.current);
       setRound(detail.round);
       setPlaying(false);
-      if (detail.focus !== false && projectedTwin) mapRef.current?.flyTo({ center: projectedTwin.macro.center, zoom: 18, duration: 450 });
+      if (detail.focus !== false && projectedTwin) {
+        stopOrbit();
+        stopFollowing();
+        mapRef.current?.flyTo({ center: projectedTwin.macro.center, zoom: 18, duration: 450 });
+      }
     };
     // Resolve a round-only jump against the visible playhead before the background map receives it.
     window.addEventListener("traffic-sumo-replay-jump", jump, true);
     return () => window.removeEventListener("traffic-sumo-replay-jump", jump, true);
-  }, [active, twin, projectedTwin]);
+  }, [active, twin, projectedTwin, stopFollowing, stopOrbit]);
 
   useEffect(() => {
     if (active && twin?.result) window.dispatchEvent(new CustomEvent<SumoReplayJump>("traffic-sumo-replay-position", {
@@ -275,6 +332,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
     setMacroLoading(true);
     setError("");
     void stopLiveSession();
+    setMode("batch");
     setSolveResult(null);
     setPlaying(false);
     setClockSec(0);
@@ -339,7 +397,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
       upsertSource("canvas-ground-grid", buildGroundGrid(macroData?.bounds ?? microData?.bounds));
       if (!map.getLayer("canvas-ground-grid")) {
         map.addLayer({ id: "canvas-ground-grid", type: "line", source: "canvas-ground-grid",
-          paint: { "line-color": palette.landGrid, "line-opacity": 0.45, "line-width": 1 } });
+          paint: { "line-color": palette.landGrid, "line-opacity": palette.landGridOpacity, "line-width": 1 } });
       }
 
       const osmAttr = macroData && !macroData.synthetic && macroData.scenarioId !== "abstreet_chongqing" ? "© OpenStreetMap contributors" : undefined;
@@ -349,12 +407,17 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
       upsertSource("micro-subzone-box", microJsons.subzoneBox);
       upsertSource("micro-junctions", microJsons.junctionPolygons);
       upsertSource("micro-lanes", microJsons.lanes);
-      upsertSource("micro-lane-dividers", microJsons.laneDividers);
-      upsertSource("micro-lane-edges", microJsons.laneEdges);
+      upsertSource("micro-road-surfaces", roadSurfaces?.surfaces ?? emptyFc);
+      upsertSource("micro-lane-dividers", roadSurfaces?.dividers ?? microJsons.laneDividers);
+      upsertSource("micro-lane-edges", roadSurfaces?.edges ?? microJsons.laneEdges);
+      upsertSource("micro-center-medians", microJsons.centerMedians);
       upsertSource("micro-turn-arcs", microJsons.turnArcs);
 
       // 1. 2.5D translucent building white-model extrusions
       if (!map.getLayer("city-buildings-3d")) {
+        map.addLayer({ id: "city-buildings-outline", type: "line", source: "city-buildings", minzoom: 14,
+          layout: { visibility: buildingsVisible ? "visible" : "none" },
+          paint: { "line-color": palette.buildingRoofLine, "line-width": 0.7 } });
         map.addLayer({
           id: "city-buildings-3d",
           type: "fill-extrusion",
@@ -409,13 +472,13 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
               ["linear"],
               ["coalesce", ["get", "congestion"], 0.15],
               0.0,
-              "#22c55e",
+              "#4e8075",
               0.35,
-              "#38bdf8",
+              "#567e9c",
               0.6,
-              "#f59e0b",
+              "#b9874a",
               0.85,
-              "#ef4444",
+              "#bc5965",
             ],
             "line-width": [
               "interpolate",
@@ -468,6 +531,9 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
 
       // 6. Micro junction asphalt polygons (Zoom 15.5–20)
       if (!map.getLayer("micro-junctions-asphalt")) {
+        map.addLayer({ id: "micro-junctions-sidewalk", type: "line", source: "micro-junctions", minzoom: 13.8,
+          layout: { "line-join": "round" },
+          paint: { "line-color": palette.sidewalk, "line-width": ["interpolate", ["linear"], ["zoom"], 13.8, 3, 19, 11] } });
         map.addLayer({
           id: "micro-junctions-asphalt",
           type: "fill",
@@ -482,6 +548,9 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
 
       // 7. Micro individual lanes with real width scaling
       if (!map.getLayer("micro-lanes-asphalt")) {
+        map.addLayer({ id: "micro-lanes-sidewalk", type: "line", source: "micro-lanes", minzoom: 13.8,
+          layout: { "line-cap": "butt", "line-join": "round" },
+          paint: { "line-color": palette.sidewalk, "line-width": laneWidth(4) } }, "micro-junctions-sidewalk");
         map.addLayer({ id: "micro-lanes-curb", type: "line", source: "micro-lanes", minzoom: 13.8,
           layout: { "line-cap": "butt", "line-join": "round" },
           paint: { "line-color": palette.roadCasing, "line-width": laneWidth(1.7), "line-opacity": 0.85 } }, "micro-junctions-asphalt");
@@ -498,8 +567,14 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
           },
         });
       }
+      map.setPaintProperty("micro-lanes-sidewalk", "line-width", laneWidth(4));
       map.setPaintProperty("micro-lanes-curb", "line-width", laneWidth(1.7));
       map.setPaintProperty("micro-lanes-asphalt", "line-width", laneWidth(0.25));
+      if (!map.getLayer("micro-road-surfaces")) {
+        map.addLayer({ id: "micro-road-surfaces", type: "fill", source: "micro-road-surfaces", minzoom: 13.8,
+          paint: { "fill-color": palette.asphalt, "fill-antialias": false,
+            "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13.8, 0.74, 15.4, 1] } });
+      }
 
       // 8. Micro internal turn connection arcs
       if (!map.getLayer("micro-turn-arcs-line")) {
@@ -514,6 +589,10 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
             "line-dasharray": [2, 2],
           },
         });
+      }
+
+      for (const id of ["micro-lanes-asphalt", "micro-turn-arcs-line", "canvas-ground-grid"]) {
+        map.setLayoutProperty(id, "visibility", roadSurfaces ? "none" : "visible");
       }
 
       // 9. Micro crisp white dashed lane dividers
@@ -533,11 +612,22 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
       if (!map.getLayer("micro-lane-edges-line")) {
         map.addLayer({ id: "micro-lane-edges-line", type: "line", source: "micro-lane-edges", minzoom: 14.8,
           layout: { "line-cap": "butt", "line-join": "round" },
-          paint: { "line-color": "#eef4fa", "line-opacity": 0.62,
+          paint: { "line-color": palette.laneDivider,
             "line-width": ["interpolate", ["linear"], ["zoom"], 14.8, 0.55, 19, 1.25] } });
       }
-      map.setPaintProperty("micro-lane-edges-line", "line-offset", ["interpolate", ["exponential", 2], ["zoom"],
+      map.setPaintProperty("micro-lane-edges-line", "line-offset", roadSurfaces ? 0 : ["interpolate", ["exponential", 2], ["zoom"],
         14.8, ["*", ["get", "side"], 0.46, widthAt(14.8)], 20.5, ["*", ["get", "side"], 0.46, widthAt(20.5)]]);
+
+      for (const [side, sign] of [["l", -1], ["r", 1]] as const) {
+        const id = `micro-center-yellow-${side}`;
+        if (!map.getLayer(id)) {
+          map.addLayer({ id, type: "line", source: "micro-center-medians", minzoom: 15,
+            layout: { "line-join": "round" },
+            paint: { "line-color": palette.centerYellow,
+              "line-width": ["interpolate", ["exponential", 2], ["zoom"], 15, 0.6, 20.5, 2.6],
+              "line-offset": ["interpolate", ["exponential", 2], ["zoom"], 15, sign * 0.65, 20.5, sign * 2.8] } });
+        }
+      }
 
       // 10. Macro/Meso junction & signal nodes
       if (!map.getLayer("macro-junctions-dots")) {
@@ -570,7 +660,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
         });
       }
     },
-    [],
+    [roadSurfaces],
   );
 
   // Trigger a fast 1-3s dual-round solve
@@ -583,6 +673,8 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
       overrideHops?: 1 | 2 | 3;
     }) => {
       if (twin) return;
+      stopOrbit();
+      stopFollowing();
       await stopLiveSession();
       setMode("batch");
       setSolving(true);
@@ -725,7 +817,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
         setSolving(false);
       }
     },
-    [hops, pitch25d, scenarioId, sessionId, stopLiveSession, strategy, twin],
+    [hops, pitch25d, scenarioId, sessionId, stopFollowing, stopLiveSession, stopOrbit, strategy, twin],
   );
 
   const runSolveRef = useRef(runSolve);
@@ -736,6 +828,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
   // Initialize / recreate MapLibre instance when theme or OSM underlay changes
   useEffect(() => {
     let disposed = false;
+    let removeCameraListeners: (() => void) | undefined;
     let observer: ResizeObserver | undefined;
     setMapReady(false);
 
@@ -743,27 +836,19 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
       if (disposed || !mapContainerRef.current) return;
       maplibre.setWorkerUrl("/api/maplibre/maplibre-gl-worker.mjs");
 
-      const prevCenter = mapRef.current?.getCenter();
-      const prevZoom = mapRef.current?.getZoom();
-      const prevPitch = mapRef.current?.getPitch();
-      const prevBearing = mapRef.current?.getBearing();
+      const camera = savedCamera.current;
 
       mapRef.current?.remove();
 
       const map = new maplibre.Map({
         container: mapContainerRef.current,
-        center: prevCenter
-          ? [prevCenter.lng, prevCenter.lat]
-          : macro?.center ?? [118.7985, 31.9688],
-        zoom: prevZoom ?? macro?.zoom ?? 14.2,
-        pitch: prevPitch ?? (pitch25d ? 48 : 0),
-        bearing: prevBearing ?? 0,
+        center: camera?.center ?? macro?.center ?? [118.7985, 31.9688],
+        zoom: camera?.zoom ?? macro?.zoom ?? 14.2,
+        pitch: camera?.pitch ?? (pitch25d ? 48 : 0),
+        bearing: camera?.bearing ?? 0,
         maxZoom: 20.5,
         minZoom: 11,
-        style: createBaseMapStyle(theme, {
-          showOsmUnderlay,
-          synthetic: macro?.synthetic,
-        }),
+        style: createBaseMapStyle(theme, { showOsmUnderlay: osmUnderlay }),
       });
       mapRef.current = map;
       map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), "top-right");
@@ -771,60 +856,78 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
       observer = new ResizeObserver(() => map.resize());
       observer.observe(mapContainerRef.current);
 
-      const triggerOverlay = () => {
-        if (!canvasRef.current || !mapRef.current) return;
-        const m = modeRef.current;
-        let frameA: SumoCanvasFrame | null = null;
-        let frameB: SumoCanvasFrame | null = null;
-        let alpha = 0;
-
-        if (m === "live") {
-          frameA = livePrevRef.current ?? liveCurrRef.current;
-          frameB = liveCurrRef.current;
-          const elapsed = performance.now() - liveFrameReceivedAtRef.current;
-          const expectedMs = Math.max(120, 1000 / Math.max(1, speedRef.current));
-          alpha = Math.max(0, Math.min(1, elapsed / expectedMs));
-        } else {
-          const sr = solveResultRef.current;
-          if (sr) {
-            const frames =
-              roundRef.current === "baseline"
-                ? sr.playback.baselineFrames
-                : sr.playback.candidateFrames;
-            const pair = resolveFramePair(frames, clockRef.current);
-            frameA = pair.frameA;
-            frameB = pair.frameB;
-            alpha = pair.alpha;
-          }
-        }
-
-        const microGeom =
-          m === "live" ? liveGeomRef.current : solveResultRef.current?.microGeometry ?? null;
-        const vehicles = interpolateVehicles(
-          frameA,
-          frameB,
-          alpha,
-          lanePolylinesRef.current,
-          laneLengthsRef.current,
-        );
-
-        drawSumoVehicleOverlay({
-          map: mapRef.current,
-          canvas: canvasRef.current,
-          theme: themeRef.current,
-          microGeometry: microGeom,
-          frame: frameA,
-          vehicles,
-          pulsePhase: (performance.now() % 1800) / 1800,
-        });
+      const mapElement = map.getContainer();
+      const mapCanvas = map.getCanvas();
+      mapCanvas.setAttribute("aria-label", "智慧交通仿真地图：按 Enter 跟随画面中心的车辆");
+      const followAt = (x: number, y: number) => {
+        const picked = hitVehicle(hitTargets.current, x, y);
+        if (!picked) return false;
+        stopOrbit();
+        map.stop();
+        followedVehicleId.current = picked.id;
+        setTelemetry({ vehicle: picked.vehicle, present: true });
+        return true;
       };
+      const onMapKey = (event: KeyboardEvent) => {
+        if (event.key === "Enter" && !boxSelectModeRef.current && followAt(mapCanvas.clientWidth / 2, mapCanvas.clientHeight / 2)) {
+          event.preventDefault();
+        } else if (event.key.startsWith("Arrow")) {
+          stopOrbit();
+          stopFollowing();
+        }
+      };
+      mapCanvas.addEventListener("keydown", onMapKey);
+      const onWheel = () => {
+        wheelUntil.current = performance.now() + 150;
+        stopOrbit();
+      };
+      const onPointerDown = (event: PointerEvent) => {
+        pointerIds.current.add(event.pointerId);
+        stopOrbit();
+      };
+      const onPointerEnd = (event: PointerEvent) => pointerIds.current.delete(event.pointerId);
+      const clearPointers = () => pointerIds.current.clear();
+      mapElement.addEventListener("wheel", onWheel, { capture: true, passive: true });
+      mapElement.addEventListener("touchstart", stopOrbit, { capture: true, passive: true });
+      mapElement.addEventListener("pointerdown", onPointerDown, true);
+      window.addEventListener("pointerup", onPointerEnd, true);
+      window.addEventListener("pointercancel", onPointerEnd, true);
+      window.addEventListener("blur", clearPointers);
+      const onNavigation = (event: Event) => {
+        if (event.target instanceof Element && event.target.closest(".maplibregl-ctrl-group")) {
+          stopOrbit();
+          stopFollowing();
+        }
+      };
+      mapElement.addEventListener("click", onNavigation, true);
+      removeCameraListeners = () => {
+        mapCanvas.removeEventListener("keydown", onMapKey);
+        mapElement.removeEventListener("wheel", onWheel, true);
+        mapElement.removeEventListener("touchstart", stopOrbit, true);
+        mapElement.removeEventListener("pointerdown", onPointerDown, true);
+        window.removeEventListener("pointerup", onPointerEnd, true);
+        window.removeEventListener("pointercancel", onPointerEnd, true);
+        window.removeEventListener("blur", clearPointers);
+        clearPointers();
+        mapElement.removeEventListener("click", onNavigation, true);
+      };
+      map.on("dragstart", () => {
+        stopOrbit();
+        stopFollowing();
+      });
+      map.on("rotate", (event) => {
+        if (event.originalEvent) stopOrbit();
+      });
+      map.on("pitch", (event) => {
+        if (event.originalEvent) setPitch25d(map.getPitch() > 0);
+      });
 
       map.on("load", () => {
         if (disposed) return;
         map.setLight({ anchor: "viewport", color: theme === "dark" ? "#dbeafe" : "#ffffff",
           intensity: theme === "dark" ? 0.55 : 0.45, position: [1.25, 210, 42] });
         syncMapLayers(map, macro, activeMicroGeometry, theme, showBuildings);
-        if (!prevCenter && macro?.bounds && !twin) {
+        if (!camera && macro?.bounds && !twin) {
           map.fitBounds(
             [
               [macro.bounds[0], macro.bounds[1]],
@@ -834,17 +937,23 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
           );
         }
         setMapReady(true);
-        setZoomReadout(map.getZoom());
-        triggerOverlay();
       });
 
-      map.on("render", triggerOverlay);
-      map.on("move", triggerOverlay);
-      map.on("zoom", () => setZoomReadout(map.getZoom()));
+      map.on("render", () => {
+        const input = pendingOverlay.current;
+        if (input?.map === map) {
+          pendingOverlay.current = null;
+          hitTargets.current = drawSumoVehicleOverlay(input);
+        }
+      });
 
       map.on("mousemove", (e) => {
         if (boxSelectModeRef.current) {
           map.getCanvas().style.cursor = "crosshair";
+          return;
+        }
+        if (hitVehicle(hitTargets.current, e.point.x, e.point.y)) {
+          map.getCanvas().style.cursor = "pointer";
           return;
         }
         const layers = ["macro-junctions-dots", "macro-roads-hit"].filter((id) =>
@@ -857,6 +966,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
 
       map.on("click", (e) => {
         if (boxSelectModeRef.current) return;
+        if (followAt(e.point.x, e.point.y)) return;
         const layers = ["macro-junctions-dots", "macro-roads-hit"].filter((id) =>
           Boolean(map.getLayer(id)),
         );
@@ -883,18 +993,28 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
     return () => {
       disposed = true;
       observer?.disconnect();
-      mapRef.current?.remove();
+      removeCameraListeners?.();
+      hitTargets.current = [];
+      pendingOverlay.current = null;
+      const map = mapRef.current;
+      if (map) {
+        const center = map.getCenter();
+        savedCamera.current = { center: [center.lng, center.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
+        map.remove();
+      }
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme, showOsmUnderlay]);
+  }, [theme, osmUnderlay, stopFollowing, stopOrbit]);
 
   // Sync macro/micro data onto existing map instance without rebuilding map
+  const framedBounds = useRef<SumoMacroNetwork["bounds"] | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     syncMapLayers(map, macro, activeMicroGeometry, theme, showBuildings);
-    if (macro?.bounds && !projectedTwin && !activeMicroGeometry) {
+    if (macro?.bounds && !projectedTwin && !activeMicroGeometry && framedBounds.current !== macro.bounds) {
+      framedBounds.current = macro.bounds;
       map.fitBounds(
         [
           [macro.bounds[0], macro.bounds[1]],
@@ -903,16 +1023,20 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
         { padding: 36, pitch: pitch25d ? 48 : 0, duration: 500 },
       );
     }
-  }, [macro, activeMicroGeometry, mapReady, syncMapLayers, theme, showBuildings, pitch25d, projectedTwin]);
+    // Pitch controls work on the existing camera, not on the bounds/data sync.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [macro, activeMicroGeometry, mapReady, syncMapLayers, theme, showBuildings, projectedTwin]);
 
   const twinBounds = projectedTwin?.macro.bounds;
   useEffect(() => {
     const map = mapRef.current;
-    if (!active || !mapReady || !map || !twinBounds) return;
+    if (!active || !mapReady || !map || !twinBounds || framedBounds.current === twinBounds) return;
+    framedBounds.current = twinBounds;
     const [w, s, e, n] = twinBounds;
     map.resize();
-    map.fitBounds([[w, s], [e, n]], { padding: 72, maxZoom: 18.2, pitch: pitch25d ? 50 : 0, bearing: -18, duration: 500 });
-  }, [active, mapReady, twinBounds, pitch25d]);
+    map.fitBounds([[w, s], [e, n]], { padding: 72, maxZoom: 18.2, pitch: pitch25d ? 48 : 0, bearing: -18, duration: 500 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, mapReady, twinBounds]);
 
   // Resize map when workspace pane becomes visible
   useEffect(() => {
@@ -921,18 +1045,13 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
     }
   }, [active]);
 
-  // Toggle 2.5D pitch smoothly
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady || twinBounds) return;
-    map.easeTo({ pitch: pitch25d ? 48 : 0, duration: 450 });
-  }, [pitch25d, mapReady, twinBounds]);
-
   // Toggle 2.5D buildings visibility
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || !map.getLayer("city-buildings-3d")) return;
-    map.setLayoutProperty("city-buildings-3d", "visibility", showBuildings ? "visible" : "none");
+    for (const id of ["city-buildings-3d", "city-buildings-outline"]) {
+      map.setLayoutProperty(id, "visibility", showBuildings ? "visible" : "none");
+    }
   }, [showBuildings, mapReady]);
 
   // Auto-solve default junction once macro loads so user sees live vehicles immediately
@@ -951,6 +1070,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
     let rafId = 0;
     let lastTs = performance.now();
     let lastUiSync = 0;
+    let lastTelemetrySync = 0;
 
     const tick = (now: number) => {
       const dtSec = Math.min(0.1, (now - lastTs) / 1000);
@@ -975,7 +1095,12 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
         }
       }
 
-      if (map && canvas && map.loaded()) {
+      if (map && canvas && map.getLayer("micro-lanes-asphalt")) {
+        let moving = map.isMoving();
+        if (orbitRef.current) {
+          moving = true;
+          map.jumpTo({ bearing: map.getBearing() + dtSec * 6 });
+        }
         let frameA: SumoCanvasFrame | null = null;
         let frameB: SumoCanvasFrame | null = null;
         let alpha = 0;
@@ -1006,7 +1131,24 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
           laneLengthsRef.current,
         );
 
-        drawSumoVehicleOverlay({
+        const selected = followedVehicleId.current;
+        if (selected) {
+          const vehicle = vehicles.find((v) => v.id === selected);
+          if (vehicle && !moving && !pointerIds.current.size && now > wheelUntil.current) {
+            const center = map.getCenter();
+            if (Math.abs(center.lng - vehicle.lon) > 1e-8 || Math.abs(center.lat - vehicle.lat) > 1e-8) {
+              moving = true;
+              map.jumpTo({ center: [vehicle.lon, vehicle.lat] });
+            }
+          }
+          if (now - lastTelemetrySync > 120) {
+            lastTelemetrySync = now;
+            setTelemetry((previous) => vehicle ? { vehicle, present: true }
+              : previous?.present ? { ...previous, present: false } : previous);
+          }
+        }
+
+        const overlay = {
           map,
           canvas,
           theme: themeRef.current,
@@ -1014,7 +1156,12 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
           frame: frameA,
           vehicles,
           pulsePhase: (now % 1800) / 1800,
-        });
+          selectedVehicleId: selected,
+        };
+        // Draw against the same camera transform that MapLibre paints during motion.
+        pendingOverlay.current = moving ? overlay : null;
+        if (moving) map.triggerRepaint();
+        else hitTargets.current = drawSumoVehicleOverlay(overlay);
 
         // Update macro congestion heat at ~1 Hz (NEVER 60 Hz!) when integer frame changes
         if (frameA && macro && map.getSource("macro-roads")) {
@@ -1053,6 +1200,12 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
     return () => cancelAnimationFrame(rafId);
   }, [active, macro]);
 
+  useEffect(() => {
+    stopFollowing();
+    stopOrbit();
+    hitTargets.current = [];
+  }, [active, solveResult, mode, scenarioId, stopFollowing, stopOrbit]);
+
   // Clean up live worker on unmount
   useEffect(() => {
     return () => {
@@ -1062,6 +1215,8 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
 
   // Start Live-Stepping Mode
   const handleStartLive = async () => {
+    stopOrbit();
+    stopFollowing();
     await stopLiveSession();
     setSolving(true);
     setError("");
@@ -1150,35 +1305,46 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
   };
 
   const flyToLod = (lod: "macro" | "meso" | "micro") => {
+    stopOrbit();
+    stopFollowing();
     const map = mapRef.current;
     if (!map) return;
-    if (lod === "macro" && macro?.bounds) {
-      map.fitBounds(
-        [
-          [macro.bounds[0], macro.bounds[1]],
-          [macro.bounds[2], macro.bounds[3]],
-        ],
-        { padding: 36, pitch: pitch25d ? 40 : 0, duration: 600 },
-      );
-    } else if (lod === "meso" && activeMicroGeometry?.bounds) {
-      map.fitBounds(
-        [
-          [activeMicroGeometry.bounds[0], activeMicroGeometry.bounds[1]],
-          [activeMicroGeometry.bounds[2], activeMicroGeometry.bounds[3]],
-        ],
-        { padding: 60, maxZoom: 16.0, pitch: pitch25d ? 48 : 0, duration: 600 },
-      );
-    } else if (lod === "micro") {
-      const center = activeMicroGeometry?.center ?? macro?.center;
+    if (lod === "micro") {
+      const centerId = solveResult?.centerJunctionId ?? macro?.defaultCenterJunctionId;
+      const junction = activeMicroGeometry?.junctionPolygons.find((j) => j.id === centerId)
+        ?? macro?.junctions.find((j) => j.id === centerId);
+      const center = junction ? [junction.lon, junction.lat] as const : activeMicroGeometry?.center ?? macro?.center;
       if (center) {
-        map.flyTo({ center, zoom: 18.2, pitch: pitch25d ? 52 : 0, duration: 650 });
+        setPitch25d(true);
+        map.flyTo({ center: [center[0], center[1]], zoom: 18.4, pitch: 56, duration: 650 });
       }
+    } else {
+      const bounds = lod === "meso" ? activeMicroGeometry?.bounds ?? macro?.bounds : macro?.bounds;
+      if (!bounds) return;
+      const [w, s, e, n] = bounds;
+      setPitch25d(lod === "meso");
+      map.fitBounds([[w, s], [e, n]], { padding: 72, maxZoom: 18.2, duration: 600,
+        pitch: lod === "meso" ? 48 : 0, bearing: lod === "meso" ? -18 : 0 });
+    }
+  };
+
+  const toggleOrbit = () => {
+    if (orbitRef.current) {
+      stopOrbit();
+    } else if (mapRef.current) {
+      stopFollowing();
+      mapRef.current.stop();
+      orbitRef.current = true;
+      setOrbiting(true);
     }
   };
 
   // Box-select drag handlers
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!boxSelectMode || !mapContainerRef.current) return;
+    if (!boxSelectMode || !mapContainerRef.current?.contains(e.target as Node)) return;
+    stopOrbit();
+    stopFollowing();
+    e.currentTarget.setPointerCapture(e.pointerId);
     const rect = mapContainerRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -1226,13 +1392,6 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
     return resolveFramePair(frames, clockSec).frameA;
   }, [mode, liveCurrFrame, solveResult, round, clockSec]);
 
-  const lodLabel =
-    zoomReadout >= 17
-      ? `微观车道 LOD · Z${zoomReadout.toFixed(1)}`
-      : zoomReadout >= 15
-        ? `中观子区 LOD · Z${zoomReadout.toFixed(1)}`
-        : `宏观热力 LOD · Z${zoomReadout.toFixed(1)}`;
-
   const reportScenario: TrafficScenario = useMemo(
     () => ({
       id: `sumo-canvas:${scenarioId}`,
@@ -1262,159 +1421,155 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
       data-theme={theme}
       aria-label="MapLibre SUMO 智慧交通画布"
     >
-      {/* Top modern command bar */}
       <header className={styles.toolbar}>
-        <div className={styles.group}>
-          <span className={styles.badge}>⚡ MapLibre × libsumo 60 FPS</span>
+        <div className={`${styles.group} ${styles.glass} ${styles.scenario}`}>
           {twin ? <>
-            <span>重庆渝中 · {twin.subnetwork.hops}跳同源子网</span>
+            <strong>重庆渝中 · {twin.subnetwork.hops}跳孪生</strong>
             <button type="button" className={styles.btn} onClick={() => {
               setScenarioId(SCENARIO_OPTIONS[0].id);
               onBrowseScenarios();
             }}>切换到南京南站</button>
-          </> : <>
-          <select
-            className={styles.select}
-            aria-label="选择 SUMO 场景"
-            value={scenarioId}
-            onChange={(e) => setScenarioId(e.target.value)}
-            disabled={solving}
-          >
-            {SCENARIO_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className={styles.select}
-            aria-label="局部跳数"
-            value={hops}
-            onChange={(e) => {
-              const nextHops = Number(e.target.value) as 1 | 2 | 3;
-              setHops(nextHops);
-              if (solveResult?.centerJunctionId) {
-                void runSolve({
-                  centerJunctionId: solveResult.centerJunctionId,
-                  overrideHops: nextHops,
-                });
-              }
-            }}
-            disabled={solving}
-          >
-            <option value={1}>1 跳核心</option>
-            <option value={2}>2 跳子网</option>
-            <option value={3}>3 跳扩展</option>
-          </select>
-
-          <select
-            className={styles.select}
-            aria-label="治理策略"
-            value={strategy}
-            onChange={(e) => {
-              const nextStrat = e.target.value as SumoCanvasStrategy;
-              setStrategy(nextStrat);
-              if (solveResult?.centerJunctionId) {
-                void runSolve({
-                  centerJunctionId: solveResult.centerJunctionId,
-                  overrideStrategy: nextStrat,
-                });
-              }
-            }}
-            disabled={solving}
-          >
-            <option value="auto">自动优选策略</option>
-            <option value="signal_timing">信号绿灯优化</option>
-            <option value="entrance_metering">上游入口控流</option>
-          </select>
-
-          <button
-            type="button"
-            className={styles.btn}
-            aria-pressed={boxSelectMode}
-            onClick={() => setBoxSelectMode((v) => !v)}
-            title="按住鼠标左键在地图上拖拽框选局部子区"
-          >
-            {boxSelectMode ? "取消框选" : "框选子区"}
-          </button>
-          </>}
-        </div>
-
-        <div className={styles.group}>
-          <button
-            type="button"
-            className={styles.btn}
-            onClick={() => flyToLod("macro")}
-            title="Zoom 12–14 全城热力宏观视角"
-          >
-            宏观
-          </button>
-          <button
-            type="button"
-            className={styles.btn}
-            onClick={() => flyToLod("meso")}
-            title="Zoom 15–16 局部子区中观视角"
-          >
-            中观
-          </button>
-          <button
-            type="button"
-            className={styles.btn}
-            onClick={() => flyToLod("micro")}
-            title="Zoom 17–20 车道/车辆/信号灯微观视角"
-          >
-            微观 Z18
-          </button>
-
-          <button
-            type="button"
-            className={styles.btn}
-            aria-pressed={pitch25d}
-            onClick={() => setPitch25d((v) => !v)}
-          >
-            2.5D
-          </button>
-          <button
-            type="button"
-            className={styles.btn}
-            aria-pressed={showBuildings}
-            onClick={() => setShowBuildings((v) => !v)}
-          >
-            建筑白模
-          </button>
-          {!macro?.synthetic && (
-            <button
-              type="button"
-              className={styles.btn}
-              aria-pressed={showOsmUnderlay}
-              onClick={() => setShowOsmUnderlay((v) => !v)}
+          </> : (
+            <select
+              className={styles.select}
+              aria-label="选择 SUMO 场景"
+              value={scenarioId}
+              onChange={(e) => setScenarioId(e.target.value)}
+              disabled={solving}
             >
-              OSM底图
-            </button>
+              {SCENARIO_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           )}
-          <button
-            type="button"
-            className={styles.btn}
-            onClick={() => setTheme((t) => (t === "dark" ? "paper" : "dark"))}
-          >
-            {theme === "dark" ? "☀ 科研浅色" : "☾ 智慧暗黑"}
+        </div>
+        <div className={`${styles.group} ${styles.glass} ${styles.viewControls}`} ref={layersRef}>
+          <button type="button" className={styles.btn} aria-label="切换深色与纸白主题"
+            onClick={() => setTheme((t) => (t === "dark" ? "paper" : "dark"))}>
+            {theme === "dark" ? "深色" : "纸白"}
           </button>
+          <button type="button" className={styles.btn} ref={layersButtonRef} aria-expanded={layersOpen} aria-controls={layersPanelId}
+            onClick={() => setLayersOpen((open) => !open)}>
+            视图与图层 ▾
+          </button>
+          <div className={`${styles.glass} ${styles.layersPanel}`} id={layersPanelId} hidden={!layersOpen} role="group" aria-label="视图与图层设置">
+            <div className={styles.controlGroup}>
+              <span className={styles.groupLabel}>图层</span>
+              <div className={styles.group}>
+                <button type="button" className={styles.btn} aria-pressed={pitch25d} onClick={() => {
+                  const map = mapRef.current;
+                  const tilted = !(map ? map.getPitch() > 0 : pitch25d);
+                  stopOrbit();
+                  stopFollowing();
+                  setPitch25d(tilted);
+                  map?.easeTo({ pitch: tilted ? 48 : 0, duration: 450 });
+                }}>2.5D 倾斜</button>
+                <button type="button" className={styles.btn} aria-pressed={showBuildings}
+                  onClick={() => setShowBuildings((visible) => !visible)}>建筑白模</button>
+                <button type="button" className={styles.btn} aria-pressed={fineRoads}
+                  onClick={() => setFineRoads((visible) => !visible)}>精细路面</button>
+                {!macro?.synthetic && (
+                  <button type="button" className={styles.btn} aria-pressed={showOsmUnderlay}
+                    onClick={() => setShowOsmUnderlay((visible) => !visible)}>OSM 底图</button>
+                )}
+              </div>
+              {fineRoads && !roadSurfaces && (
+                <span className={styles.groupLabel} role="status">
+                  {activeMicroGeometry?.lanes.length ? "精细路面生成不全，已回退至原模式" : "未载入微观路网"}
+                </span>
+              )}
+            </div>
+            {!twin && <div className={styles.controlGroup}>
+              <span className={styles.groupLabel}>仿真</span>
+              <div className={styles.group}>
+                <select
+                  className={styles.select}
+                  aria-label="局部跳数"
+                  value={hops}
+                  onChange={(e) => {
+                    const nextHops = Number(e.target.value) as 1 | 2 | 3;
+                    setHops(nextHops);
+                    if (solveResult?.centerJunctionId) {
+                      void runSolve({
+                        centerJunctionId: solveResult.centerJunctionId,
+                        overrideHops: nextHops,
+                      });
+                    }
+                  }}
+                  disabled={solving}
+                >
+                  <option value={1}>1 跳核心</option>
+                  <option value={2}>2 跳子网</option>
+                  <option value={3}>3 跳扩展</option>
+                </select>
 
-          <TrafficReportButton
-            sessionId={sessionId}
-            scenario={reportScenario}
-            runId={canvasMitigation?.runId ?? `sumo-canvas:${scenarioId}`}
-            active={active}
-          />
-          <button
-            type="button"
-            className={styles.btn}
-            onClick={onViewResults}
-            title="打开右侧治理对比曲线与历史结果"
-          >
-            治理详情
-          </button>
+                <select
+                  className={styles.select}
+                  aria-label="治理策略"
+                  value={strategy}
+                  onChange={(e) => {
+                    const nextStrat = e.target.value as SumoCanvasStrategy;
+                    setStrategy(nextStrat);
+                    if (solveResult?.centerJunctionId) {
+                      void runSolve({
+                        centerJunctionId: solveResult.centerJunctionId,
+                        overrideStrategy: nextStrat,
+                      });
+                    }
+                  }}
+                  disabled={solving}
+                >
+                  <option value="auto">自动优选策略</option>
+                  <option value="signal_timing">信号绿灯优化</option>
+                  <option value="entrance_metering">上游入口控流</option>
+                </select>
+
+                <button
+                  type="button"
+                  className={styles.btn}
+                  aria-pressed={boxSelectMode}
+                  onClick={() => {
+                    stopOrbit();
+                    stopFollowing();
+                    setLayersOpen(false);
+                    setBoxSelectMode((v) => !v);
+                  }}
+                  title="按住鼠标左键在地图上拖拽框选局部子区"
+                >
+                  {boxSelectMode ? "取消框选" : "框选子区"}
+                </button>
+              </div>
+              <div className={styles.group}>
+                <button type="button" className={styles.btn} aria-pressed={mode === "batch"} onClick={async () => {
+                  await stopLiveSession();
+                  setMode("batch");
+                }}>极速回放</button>
+                <button type="button" className={styles.btn} aria-pressed={mode === "live"}
+                  disabled={solving || mode === "live"} onClick={() => void handleStartLive()}>实时步进</button>
+              </div>
+            </div>}
+            <div className={styles.controlGroup}>
+              <span className={styles.groupLabel}>治理</span>
+              <div className={styles.group}>
+                <TrafficReportButton
+                  sessionId={sessionId}
+                  scenario={reportScenario}
+                  runId={canvasMitigation?.runId ?? `sumo-canvas:${scenarioId}`}
+                  active={active}
+                />
+                <button
+                  type="button"
+                  className={styles.btn}
+                  onClick={onViewResults}
+                  title="打开右侧治理对比曲线与历史结果"
+                >
+                  治理详情
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -1424,6 +1579,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
+        onPointerCancel={() => setBoxDrag(null)}
       >
         <div
           ref={mapContainerRef}
@@ -1445,21 +1601,38 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
           />
         )}
 
-        {/* Top-left HUD status pill */}
+        <div className={`${styles.glass} ${styles.camera}`} role="group" aria-label="镜头预设">
+          <button type="button" className={styles.btn} onClick={() => flyToLod("macro")} disabled={!mapReady || !macro}>全览</button>
+          <button type="button" className={styles.btn} onClick={() => flyToLod("meso")} disabled={!mapReady || !macro}>45° 2.5D</button>
+          <button type="button" className={styles.btn} onClick={() => flyToLod("micro")} disabled={!mapReady || !macro}>路口特写</button>
+          <button type="button" className={styles.btn} onClick={toggleOrbit} disabled={!mapReady}
+            aria-pressed={orbiting}>环绕演示</button>
+        </div>
+
         <div className={styles.hudTopLeft}>
-          <div className={styles.hudPill}>
-            <span className={styles.lodTag}>{lodLabel}</span>
-            <span>
-              {solveResult
-                ? `${solveResult.targetRoadName} · ${solveResult.subnetworkStats.nodeCount}路口/${solveResult.subnetworkStats.edgeCount}路段 · 求解 ${(solveResult.elapsedMs / 1000).toFixed(2)}s${solveResult.subnetworkStats.cacheHit ? " (缓存)" : ""}`
-                : twin ? "A/B Street 快照子网 · 等待载入同源双轮回放" : "点击地图任意路口或道路启动 1–3 秒局部精仿"}
-            </span>
-          </div>
-          {twin && !twin.subnetwork.gpsBounds && <div className={styles.hudPill}>局部坐标示意 · 非测绘定位</div>}
-          {twin && showBuildings && !!macro?.buildings.features.length && <div className={styles.hudPill}>周边建筑为示意</div>}
-          {boxSelectMode && (
-            <div className={styles.hudPill}>
-              <span>拖拽矩形框选局部仿真子区（松开鼠标自动求解）</span>
+          {telemetry && (
+            <div className={`${styles.glass} ${styles.telemetry}`} aria-label="跟随车辆遥测">
+              <div className={styles.telemetryHead}>
+                <strong>{["小汽车", "公交车", "货车"][telemetry.vehicle.vClass]}</strong>
+                <span className={styles.vehicleId} title={telemetry.vehicle.id}>{telemetry.vehicle.id}</span>
+                <button type="button" className={styles.btn} onClick={stopFollowing}>退出跟随 ×</button>
+              </div>
+              <div className={styles.group}>
+                <strong className={styles.reading}>{(telemetry.vehicle.speedMps * 3.6).toFixed(1)} <small>km/h</small></strong>
+                <span className={styles.statusPill}>
+                  <i className={styles.legendDot} style={{ background: vehicleStatus(telemetry.vehicle).color }} />
+                  {vehicleStatus(telemetry.vehicle).label}
+                </span>
+                {telemetry.vehicle.braking && <span className={styles.braking}>制动</span>}
+              </div>
+              <span className={styles.vehicleId} title={telemetry.vehicle.laneId}>
+                {telemetry.present ? `车道 ${telemetry.vehicle.laneId || "路口内"}` : "车辆暂不在当前帧"}
+              </span>
+            </div>
+          )}
+          {!telemetry && (boxSelectMode || (!solveResult && !macroLoading && !solving)) && (
+            <div className={`${styles.glass} ${styles.hudPill}`}>
+              {boxSelectMode ? "拖拽框选局部仿真子区" : twin ? "等待载入同源双轮回放" : "点击路口或道路启动局部仿真"}
             </div>
           )}
         </div>
@@ -1477,63 +1650,31 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
           </div>
         )}
 
-        {/* Bottom dual-mode playback & KPI bar */}
         {(solveResult || mode === "live") && (
-          <div className={styles.playbackDock} aria-label="SUMO 双模式回放控制条">
+          <div className={`${styles.glass} ${styles.playbackDock}`} aria-label="SUMO 回放控制">
             <div className={styles.dockRow}>
-              <div className={styles.group}>
-                <button
-                  type="button"
-                  className={styles.btn}
-                  aria-pressed={mode === "batch"}
-                  onClick={async () => {
-                    await stopLiveSession();
-                    setMode("batch");
-                  }}
-                >
-                  ⚡ 极速双轮回放
-                </button>
-                <button
-                  type="button"
-                  className={styles.btn}
-                  aria-pressed={mode === "live"}
-                  disabled={solving || !!twin}
-                  onClick={() => void handleStartLive()}
-                >
-                  ● 实时步进 (libsumo)
-                </button>
-                {mode === "live" && (
-                  <span className={styles.liveIndicator}>
-                    <i className={styles.liveDot} />
-                    LIVE
-                  </span>
-                )}
-              </div>
-
-              {solveResult && (
-                <div className={styles.group} role="group" aria-label="切换原状态与治理方案">
-                  <button
-                    type="button"
-                    className={styles.btn}
-                    aria-pressed={round === "baseline"}
-                    onClick={() => setRound("baseline")}
-                  >
-                    原状态基准
+              {mode === "batch" && !!solveResult?.playback.baselineFrames.length && !!solveResult.playback.candidateFrames.length && (
+                <div className={styles.segmented} role="group" aria-label="切换原状态与治理方案">
+                  <button type="button" className={styles.btn} aria-pressed={round === "baseline"}
+                    onClick={() => setRound("baseline")}>
+                    <i className={styles.legendDot} style={{ background: "#f43f5e" }} />原状态 <small>Baseline</small>
                   </button>
-                  <button
-                    type="button"
-                    className={styles.btn}
-                    aria-pressed={round === "candidate"}
-                    onClick={() => setRound("candidate")}
-                  >
-                    {twin ? "治理方案回放" : solveResult.strategy === "signal_timing" ? "信号优化方案" : "入口控流方案"}
+                  <button type="button" className={styles.btn} aria-pressed={round === "candidate"}
+                    onClick={() => setRound("candidate")}>
+                    <i className={styles.legendDot} style={{ background: "#2dd4bf" }} />治理方案 <small>Candidate</small>
                   </button>
                 </div>
               )}
+              {mode === "live" && <span className={styles.liveIndicator}><i className={styles.legendDot} /> LIVE</span>}
+              {kpi?.waiting?.delta && (
+                <span className={styles.delta} data-tone={kpi.waiting.delta.tone}
+                  title={`${kpi.targetRoadLabel} · ${kpi.waiting.before.toFixed(0)} → ${kpi.waiting.after.toFixed(0)} 车·秒`}>
+                  目标等待 {kpi.waiting.delta.label}
+                </span>
+              )}
             </div>
-
             <div className={styles.timelineRow}>
-              <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => void handleTogglePlay()}>
+              <button type="button" className={styles.btn} onClick={() => void handleTogglePlay()}>
                 {playing ? "Ⅱ 暂停" : "▶ 播放"}
               </button>
               {mode === "live" && (
@@ -1557,8 +1698,7 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
                 }}
               />
               <span className={styles.clock}>
-                t = +{clockSec.toFixed(1)}s / {solveResult?.playback.durationSeconds ?? 300}s ·{" "}
-                {activeFrame?.v.length ?? 0} 辆
+                t=+{clockSec.toFixed(1)}s / {solveResult?.playback.durationSeconds ?? 300}s
               </span>
               <select
                 className={styles.select}
@@ -1573,75 +1713,11 @@ export function SumoSmartCanvas({ active, sessionId, onViewResults, onBrowseScen
                 ))}
               </select>
             </div>
-
-            {kpi && solveResult && (
-              <div className={styles.kpiStrip}>
-                <div className={styles.group}>
-                  {kpi.meanQueue && (
-                    <span className={styles.kpiItem}>
-                      平均排队：
-                      <strong>
-                        {kpi.meanQueue.before.toFixed(1)} → {kpi.meanQueue.after.toFixed(1)} 辆
-                      </strong>
-                      {kpi.meanQueue.delta && (
-                        <em className={styles.delta} data-tone={kpi.meanQueue.delta.tone}>
-                          {kpi.meanQueue.delta.label}
-                        </em>
-                      )}
-                    </span>
-                  )}
-                  {kpi.waiting && (
-                    <span className={styles.kpiItem}>
-                      等待车·秒：
-                      <strong>
-                        {kpi.waiting.before.toFixed(0)} → {kpi.waiting.after.toFixed(0)}
-                      </strong>
-                      {kpi.waiting.delta && (
-                        <em className={styles.delta} data-tone={kpi.waiting.delta.tone}>
-                          {kpi.waiting.delta.label}
-                        </em>
-                      )}
-                    </span>
-                  )}
-                  {kpi.passed && (
-                    <span className={styles.kpiItem}>
-                      通过车辆：
-                      <strong>
-                        {kpi.passed.before.toFixed(0)} → {kpi.passed.after.toFixed(0)} 辆
-                      </strong>
-                      {kpi.passed.delta && (
-                        <em className={styles.delta} data-tone={kpi.passed.delta.tone}>
-                          {kpi.passed.delta.label}
-                        </em>
-                      )}
-                    </span>
-                  )}
-                </div>
-
-                <div className={styles.legend}>
-                  <span>
-                    <i className={styles.legendDot} style={{ background: "#34d399" }} />
-                    畅通
-                  </span>
-                  <span>
-                    <i className={styles.legendDot} style={{ background: "#fbbf24" }} />
-                    缓行
-                  </span>
-                  <span>
-                    <i className={styles.legendDot} style={{ background: "#f97316" }} />
-                    排队
-                  </span>
-                  <span>
-                    <i className={styles.legendDot} style={{ background: "#facc15" }} />
-                    控流
-                  </span>
-                  <span>
-                    <i className={styles.legendDot} style={{ background: "#ff2d3d" }} />
-                    刹车灯
-                  </span>
-                </div>
-              </div>
-            )}
+            <div className={styles.legend} aria-label="车辆状态图例" title={`当前帧 ${activeFrame?.v.length ?? 0} 辆`}>
+              {Object.values(VEHICLE_STATUS).map(({ color, label }) => (
+                <span key={label}><i className={styles.legendDot} style={{ background: color }} />{label}</span>
+              ))}
+            </div>
           </div>
         )}
       </div>

@@ -116,6 +116,10 @@ export type SumoMicroGeometry = {
   lanes: SumoMicroLane[];
   turnArcs: SumoMicroTurnArc[];
   stopLines: SumoMicroStopLine[];
+  centerMedians?: { edgeIds: [string, string]; coords: [number, number][] }[];
+  // dirX/dirY are projected coordinate offsets per meter, toward the junction.
+  crosswalks?: { p1: [number, number]; p2: [number, number]; dirX: number; dirY: number; depthM: number }[];
+  roadLabels?: { name: string; coords: [number, number]; angleDeg: number }[];
 };
 
 export type SumoSignalPhaseMeta = {

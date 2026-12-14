@@ -220,23 +220,55 @@ export function resolveLocalFramePair(
   return { frameA, frameB, alpha, indexA: lo };
 }
 
-export function getAllTlsCountdowns(
+function localStopBars(result: LocalSumoResult, states: string) {
+  return result.signalBars.slice(0, states.length).map(([x1, y1, x2, y2], i) => ({
+    x1, y1, x2, y2, state: states[i],
+  }));
+}
+
+export function getLocalSumoSignalFrame(
   result: LocalSumoResult,
   round: "baseline" | "candidate",
   clockSec: number,
-): { intersectionId: number; phaseIdx: number; remainingSec: number; cycleSec: number }[] {
+) {
   const frames =
     round === "baseline" ? result.playback.baselineFrames : result.playback.candidateFrames;
   const { frameA, alpha } = resolveLocalFramePair(frames, clockSec);
-  const tlsList = frameA?.tls;
-  if (!tlsList?.length) return [];
+  const states = frameA?.s ?? "";
+  const lights = new Map<string, "G" | "y" | "r" | undefined>();
+  const owners = new Map<number, string>();
+  // Geometry is sorted independently of the stop bars in frame.s.
+  result.canvasMicroGeometry?.stopLines.forEach(({ tlsId }, i) => {
+    const index = result.canvasStopLineStateIndices?.[i];
+    if (index == null || index < 0 || index >= result.signalBars.length) {
+      lights.set(tlsId, undefined);
+      return;
+    }
+    const owner = owners.get(index);
+    if (owner && owner !== tlsId) {
+      lights.set(owner, undefined);
+      lights.set(tlsId, undefined);
+      return;
+    }
+    owners.set(index, tlsId);
+    const state = states[index]?.toLowerCase();
+    const light = state === "g" ? "G" : state === "y" || state === "r" ? state : undefined;
+    lights.set(tlsId, lights.has(tlsId) && lights.get(tlsId) !== light ? undefined : light);
+  });
+  const tlsIds = new Map(result.signalMeta?.map(meta => [meta.intersectionId, meta.tlsId]));
   const dt = alpha * (result.playback.frameStepSeconds || 1);
-  return tlsList.map((item) => ({
+  const countdowns = (frameA?.tls ?? []).map((item) => ({
     intersectionId: item[0],
     phaseIdx: item[1],
     remainingSec: Math.max(0, item[2] - dt),
     cycleSec: item[3],
+    liveLight: lights.get(result.signalMeta ? tlsIds.get(item[0]) ?? "" : `n_${item[0]}`),
   }));
+  return { signals: localStopBars(result, states), countdowns };
+}
+
+export function getAllTlsCountdowns(result: LocalSumoResult, round: "baseline" | "candidate", clockSec: number) {
+  return getLocalSumoSignalFrame(result, round, clockSec).countdowns;
 }
 
 export function getCenterTlsCountdown(
@@ -245,8 +277,7 @@ export function getCenterTlsCountdown(
   clockSec: number,
 ): { intersectionId: number; phaseIdx: number; remainingSec: number; cycleSec: number } | null {
   const all = getAllTlsCountdowns(result, round, clockSec);
-  if (!all.length) return null;
-  return all.find((item) => item.intersectionId === result.centerIntersectionId) ?? all[0];
+  return all.find((item) => item.intersectionId === result.centerIntersectionId) ?? null;
 }
 
 /**
@@ -265,13 +296,7 @@ export function buildInterpolatedSumoOverlayPayload(
   const { frameA, frameB, alpha } = resolveLocalFramePair(frames, clockSec);
   if (!frameA) return null;
 
-  const signals = result.signalBars.map((bar, idx) => ({
-    x1: bar[0],
-    y1: bar[1],
-    x2: bar[2],
-    y2: bar[3],
-    state: frameA.s[idx] ?? "r",
-  }));
+  const signals = localStopBars(result, frameA.s);
 
   const nextById = new Map<string, LocalSumoVehicleTuple>();
   if (frameB && frameB !== frameA && alpha > 0.001) {
@@ -376,6 +401,7 @@ export function buildInterpolatedSumoOverlayPayload(
   const roadQueues = frameA.q.map(([roadId, queue]) => ({ roadId, queue }));
 
   return {
+    nativeTakeover: true,
     subnetworkRoadIds: result.subnetworkRoadIds,
     targetRoadId: result.targetRoadId,
     centerIntersectionId: result.centerIntersectionId,

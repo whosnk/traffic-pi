@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>南京南站 · Traffic Pi 交通回放</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        14px system-ui,
+        "Microsoft Yahei";
+      color: #193239;
+      background: #e2eadc;
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    header,
+    nav,
+    footer,
+    aside,
+    #inspect,
+    .layer {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #fffffff5;
+      border: 1px solid #ffffffc9;
+      border-radius: 15px;
+      box-shadow:
+        0 5px 24px #172d3921,
+        0 1px 3px #172d391c;
+      padding: 12px 16px;
+    }
+    header {
+      left: 22px;
+      top: 20px;
+      background: #102d34;
+      color: white;
+      border: 0;
+    }
+    header small {
+      color: #b3ccc8;
+      letter-spacing: 1px;
+    }
+    strong {
+      font-size: 16px;
+    }
+    small {
+      display: block;
+      color: #617475;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    i {
+      background: #9af6c7;
+      color: #103433;
+      border-radius: 10px;
+      font: italic bold 26px Georgia;
+      padding: 5px 12px;
+    }
+    nav {
+      right: 22px;
+      top: 20px;
+      padding: 5px;
+      gap: 3px;
+    }
+    button {
+      border: none;
+      color: inherit;
+      background: transparent;
+      cursor: pointer;
+      border-radius: 11px;
+      padding: 10px 14px;
+      font: inherit;
+      font-weight: 600;
+    }
+    button:hover {
+      background: #e0f1eb;
+    }
+    button.active,
+    #play {
+      color: white;
+      background: #097660;
+    }
+    aside {
+      left: 22px;
+      top: 104px;
+      display: block;
+      width: 215px;
+      line-height: 1.8;
+      padding: 16px 18px;
+    }
+    b {
+      font-size: 29px;
+      letter-spacing: -1px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #dce4df;
+      margin: 13px 0;
+    }
+    #stats,
+    #legend {
+      font-size: 12px;
+      color: #476260;
+    }
+    #phase {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 6px 0;
+    }
+    #bars {
+      display: flex;
+      gap: 3px;
+      margin: 9px 0;
+    }
+    #bars span {
+      flex: 1;
+      height: 9px;
+      border-radius: 3px;
+    }
+    #phase strong {
+      float: right;
+      color: #09695e;
+    }
+    #legend {
+      margin-top: 6px;
+    }
+    .layer {
+      right: 22px;
+      top: 90px;
+      font-size: 12px;
+      padding: 10px 13px;
+    }
+    .layer label {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    input {
+      accent-color: #097660;
+      cursor: pointer;
+      margin: 0;
+    }
+    footer {
+      bottom: 26px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(745px, 95vw);
+      white-space: nowrap;
+    }
+    footer input {
+      flex: 1;
+      min-width: 35px;
+    }
+    #play {
+      min-width: 72px;
+    }
+    #scale {
+      position: absolute;
+      bottom: 109px;
+      right: 24px;
+      font-size: 12px;
+      text-align: center;
+      text-shadow: 0 0 4px white;
+      border-bottom: 2px solid;
+    }
+    a {
+      position: absolute;
+      bottom: 3px;
+      right: 10px;
+      color: #28453e;
+      font-size: 11px;
+      background: #ffffffab;
+    }
+    #inspect {
+      right: 22px;
+      top: 146px;
+      background: #102d34;
+      color: white;
+      max-width: 240px;
+      overflow-wrap: anywhere;
+    }
+    #inspect:empty {
+      display: none;
+    }
+    @media (max-width: 850px) {
+      header {
+        top: 8px;
+        left: 8px;
+        padding: 8px;
+      }
+      header i,
+      header small,
+      aside small,
+      footer small,
+      aside hr,
+      #stats,
+      #legend,
+      #junction {
+        display: none;
+      }
+      nav {
+        right: 8px;
+        top: 58px;
+      }
+      aside {
+        top: 8px;
+        right: 8px;
+        left: auto;
+        padding: 5px 10px;
+        width: auto;
+      }
+      aside b {
+        font-size: 15px;
+      }
+      .layer {
+        right: 8px;
+        top: 113px;
+      }
+      #inspect {
+        top: 164px;
+      }
+      footer {
+        gap: 5px;
+        padding: 6px;
+      }
+      button {
+        padding: 8px;
+      }
+      strong {
+        font-size: 14px;
+      }
+      #play {
+        min-width: 44px;
+      }
+    }
+  </style>
+  <canvas></canvas>
+  <header>
+    <i>π</i>
+    <div><strong>南京南站 · 交通回放</strong><small>TRAFFIC PI　/　SUMO</small></div>
+  </header>
+  <nav><button>全网</button><button>片区</button><button>路口</button><button>车道</button></nav>
+  <aside>
+    全网在途　<b id="total"></b> 辆
+    <div id="stats"></div>
+    <div id="junction">
+      <hr />
+      <small>固定监测路口</small><strong>绿都大道 × 丁墙路</strong>
+      <div id="phase"></div>
+      <div id="bars"></div>
+      <small id="near"></small>
+    </div>
+    <hr />
+    <div id="legend"></div>
+    <small>滚轮缩放 · 拖动平移 · 点选查看</small>
+  </aside>
+  <div class="layer">
+    <label><input id="decor" type="checkbox" checked />示意景观</label
+    ><label><input id="turns" type="checkbox" checked />放行路径</label>
+  </div>
+  <div id="inspect"></div>
+  <div id="scale"></div>
+  <footer>
+    <button id="play">播放</button><output></output
+    ><input type="range" aria-label="仿真秒" min="480" max="600" value="533" /><small>10:00</small
+    ><button id="rate">1×</button><button id="reset">回到 533 s</button>
+  </footer>
+  <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+  <script>
+    const scene = "__SUMO_SCENE__";
+    const $ = (s) => document.querySelector(s),
+      canvas = $("canvas"),
+      ctx = canvas.getContext("2d"),
+      base = document.createElement("canvas"),
+      bg = base.getContext("2d");
+    const controls = [...document.querySelectorAll("nav button")],
+      slider = $("footer input");
+    let w,
+      h,
+      dpr,
+      cx,
+      cy,
+      z,
+      second = 533,
+      playing = false,
+      rate = 1,
+      last,
+      selection,
+      drag,
+      view = 2;
+    const colors = ["#43b7ec", "#ffad43", "#faf8e9", "#e76954", "#67c9ac", "#8aa7f4"];
+    const signal = { r: "#ff594c", y: "#ffcd39", Y: "#ffcd39", g: "#70df8f", G: "#1ee2a0" };
+    function path(points) {
+      const p = new Path2D();
+      let xmin = Infinity,
+        ymin = Infinity,
+        xmax = -Infinity,
+        ymax = -Infinity;
+      for (const [x, y] of points) {
+        p.lineTo(x, -y);
+        xmin = Math.min(xmin, x);
+        xmax = Math.max(xmax, x);
+        ymin = Math.min(ymin, y);
+        ymax = Math.max(ymax, y);
+      }
+      return { p, xmin, xmax, ymin, ymax };
+    }
+    const buildings = scene.buildings.map(path),
+      junctions = scene.junctions.map(path);
+    for (const e of scene.edges) {
+      Object.assign(e, path(e.shape));
+      for (const l of e.lanes) Object.assign(l, path(l.shape));
+    }
+    const byEdge = new Map(scene.edges.map((e) => [e.id, e]));
+    for (const f of scene.frames) {
+      f.byId = new Map(f.cars.map((c) => [c.id, c]));
+      f.roads = new Map();
+      f.internal = 0;
+      for (const c of f.cars) {
+        if (c.edge.startsWith(":")) {
+          f.internal++;
+          continue;
+        }
+        const r = f.roads.get(c.edge) || { n: 0, sum: 0, stops: [] };
+        if (c.speed < 0.1) r.stops.push(c);
+        r.n++;
+        r.sum += c.speed;
+        f.roads.set(c.edge, r);
+      }
+    }
+    for (let i = scene.frames.length - 1; i >= 0; i--) {
+      const f = scene.frames[i],
+        next = scene.frames[i + 1];
+      f.change = next && (next.phase !== f.phase ? next.time : next.change);
+      f.hotspots = [...f.roads.values()]
+        .filter((r) => r.stops.length >= 2)
+        .sort((a, b) => b.stops.length - a.stops.length)
+        .map((r) => {
+          const cars = r.stops,
+            mid = cars[Math.floor(cars.length / 2)];
+          return { x: mid.x, y: mid.y, count: cars.length, edge: mid.edge };
+        });
+    }
+    function visible(r) {
+      return (
+        r.xmin < cx + w / 2 / z + 20 &&
+        r.xmax > cx - w / 2 / z - 20 &&
+        r.ymin < cy + h / 2 / z + 20 &&
+        r.ymax > cy - h / 2 / z - 20
+      );
+    }
+    function transform(c) {
+      c.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cx * z), dpr * (h / 2 + cy * z));
+    }
+    function stroke(c, p, color, width) {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.stroke(p);
+    }
+    function laneEnd(c, l) {
+      const [x, y] = l.shape.at(-1),
+        [a, b] = l.shape.at(-2);
+      c.save();
+      c.translate(x, -y);
+      c.rotate(Math.atan2(b - y, x - a));
+    }
+    /* landscape */
+    for (const turn of scene.turns) Object.assign(turn, path(turn.shape));
+    const bars = Array.from(scene.frames[0].lights[scene.tls], () =>
+      $("#bars").appendChild(document.createElement("span")),
+    );
+    let roads, lanes, lastFrame;
+    function staticMap() {
+      transform(bg);
+      roads = scene.edges.filter(visible);
+      lanes = roads.flatMap((e) => e.lanes);
+      terrain(junctions.filter(visible));
+      if (z >= 1.1) {
+        for (const e of roads)
+          for (const [i, l] of e.lanes.entries()) {
+            if (i) {
+              const prev = e.lanes[i - 1];
+              bg.save();
+              bg.setLineDash([2.6, 3.4]);
+              if (prev.shape.length === l.shape.length) {
+                const mid = l.shape.map(([x, y], k) => [(x + prev.shape[k][0]) / 2, (y + prev.shape[k][1]) / 2]);
+                stroke(bg, path(mid).p, "#f3f4eb", 0.14);
+              }
+              bg.restore();
+            }
+            if (l.links.length) {
+              laneEnd(bg, l);
+              bg.fillStyle = "#fffbea";
+              bg.fillRect(-0.48, -l.width / 2, 0.4, l.width);
+              const turns = new Set(l.links.map((link) => link[2].toLowerCase()));
+              if (Math.hypot(l.shape.at(-1)[0] - l.shape.at(-2)[0], l.shape.at(-1)[1] - l.shape.at(-2)[1]) > 14) {
+                bg.translate(-10, 0);
+                bg.fillRect(-2, -0.13, 2.5, 0.26);
+                if (turns.has("s")) bg.fill(new Path2D("M0 -.13H1V-.55L2.5 0L1 .55V.13H0Z"));
+                for (const [dir, sign] of [
+                  ["l", -1],
+                  ["r", 1],
+                ])
+                  if (turns.has(dir)) {
+                    bg.save();
+                    bg.scale(1, sign);
+                    bg.fill(new Path2D("M-.5 0L.24 .67L-.07 .94L1.25 1.16L.88 .02L.6 .37L.16 0Z"));
+                    bg.restore();
+                  }
+              }
+              bg.restore();
+            }
+          }
+      }
+      labels();
+      controls.forEach((b, i) => b.classList.toggle("active", i === view));
+      const meters = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].filter((m) => m * z < 115).at(-1) || 1;
+      $("#scale").style.width = meters * z + "px";
+      $("#scale").textContent = meters + " m";
+      $("#legend").innerHTML =
+        z < 1.1
+          ? '路段均速 · km/h<br><span style="color:#b54638">● &lt;10</span>　<span style="color:#a26316">● 10–30</span>　<span style="color:#087364">● ≥30</span><br>白色为无车路段<br>橙色数字：同路段停车 ≥ 2 辆<br>点数字放大查看'
+          : "停车线 · 分流向信号<br>红色停　黄色过渡　绿色行";
+      draw();
+    }
+    function preset(i) {
+      view = i;
+      selection = null;
+      const [x, y, X, Y] = scene.bounds;
+      if (i === 0) {
+        cx = (x + X) / 2;
+        cy = (y + Y) / 2;
+        z = Math.min(w / (X - x), (h - 145) / (Y - y)) * 0.94;
+      } else {
+        [cx, cy] = scene.focus;
+        z = Math.min(w, h - 110) / [0, 1150, 102, 41][i];
+        if (i === 3) {
+          cx -= 21;
+          cy += 16;
+        }
+      }
+      staticMap();
+    }
+    function resize() {
+      w = innerWidth;
+      h = innerHeight;
+      dpr = Math.min(devicePixelRatio, 2);
+      canvas.width = base.width = w * dpr;
+      canvas.height = base.height = h * dpr;
+      if (z) staticMap();
+      else preset(2);
+    }
+    function box(x, y, width, height, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, r);
+      ctx.fill();
+    }
+    let markers = [];
+    function draw() {
+      ctx.resetTransform();
+      ctx.drawImage(base, 0, 0);
+      transform(ctx);
+      const index = Math.floor(second) - 480,
+        f = scene.frames[index],
+        next = scene.frames[index + 1],
+        t = second - f.time;
+      if (lastFrame !== f) {
+        lastFrame = f;
+        const local = f.cars.filter((c) => Math.hypot(c.x - scene.focus[0], c.y - scene.focus[1]) <= 70);
+        $("#phase").innerHTML =
+          `相位 ${f.phase + 1} <strong>${f.change ? `${f.change - f.time} s 后切换` : "片段结束前不变"}</strong>`;
+        $("#near").textContent =
+          `70 m 内 ${local.length} 辆　停车 ${local.filter((c) => c.speed < 0.1).length} 辆`;
+        bars.forEach((bar, i) => {
+          const state = f.lights[scene.tls][i];
+          bar.style.background = signal[state] || "#999";
+          bar.title = `连接 ${i} · ${state}`;
+        });
+        slider.value = f.time;
+        $("output").textContent =
+          String(Math.floor(f.time / 60)).padStart(2, "0") +
+          ":" +
+          String(f.time % 60).padStart(2, "0") +
+          " · " +
+          f.time +
+          " s";
+        $("#total").textContent = f.cars.length;
+        $("#stats").textContent = `路段 ${f.cars.length - f.internal}　路口内部 ${f.internal}`;
+      }
+      if (z < 1.1) {
+        ctx.lineCap = "round";
+        for (const e of roads) {
+          const r = f.roads.get(e.id);
+          if (!r) continue;
+          const v = (r.sum * 3.6) / r.n;
+          stroke(ctx, e.p, v < 10 ? "#dc5947" : v < 30 ? "#ec9e32" : "#129586", Math.max(2.8 / z, 3));
+        }
+      } else {
+        if ($("#turns").checked) {
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          for (const turn of scene.turns) {
+            const state = f.lights[turn.tls][turn.index];
+            if (!visible(turn) || !["g", "G", "y", "Y"].includes(state)) continue;
+            const color = signal[state];
+            ctx.setLineDash([]);
+            stroke(ctx, turn.p, color + "26", 1.65);
+            ctx.setLineDash([1.1, 1.7]);
+            ctx.lineDashOffset = -second * 3;
+            stroke(ctx, turn.p, color + "dc", 0.2);
+          }
+          ctx.restore();
+        }
+        for (const l of lanes)
+          if (l.links.length) {
+            laneEnd(ctx, l);
+            const step = l.width / l.links.length;
+            l.links.forEach(([id, k, dir], i) => {
+              const y = l.width / 2 - (i + 0.5) * step;
+              box(0.12, y - step * 0.48, 1.34, step * 0.96, 0.24, "#1e3037");
+              box(0.27, y - step * 0.41, 1.04, step * 0.82, 0.2, signal[f.lights[id][k]] || "#acb8b9");
+              ctx.save();
+              ctx.translate(0.79, y);
+              ctx.rotate((({ r: 1, l: -1, s: 0, t: 2 }[dir.toLowerCase()] || 0) * Math.PI) / 2);
+              ctx.fillStyle = "#172f37";
+              ctx.fill(new Path2D("M-.39 -.09H0V-.32L.42 0L0 .32V.09H-.39Z"));
+              ctx.restore();
+            });
+            ctx.restore();
+          }
+      }
+      if (selection?.car && f.byId.has(selection.car)) {
+        const trail = [];
+        for (let j = index; j >= Math.max(index - 20, 0); j--) {
+          const c = scene.frames[j].byId.get(selection.car);
+          if (!c) break;
+          trail.push([c.x, c.y]);
+        }
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        stroke(ctx, path(trail).p, "#41f4f5bb", Math.max(0.4, 3 / z));
+        ctx.restore();
+      }
+      if (z > 0.17)
+        for (const c of f.cars) {
+          const n = next?.byId.get(c.id) || c,
+            x = c.x + (n.x - c.x) * t,
+            y = c.y + (n.y - c.y) * t;
+          if (Math.abs(x - cx) > w / 2 / z + 8 || Math.abs(y - cy) > h / 2 / z + 8) continue;
+          ctx.save();
+          ctx.translate(x, -y);
+          ctx.rotate(((c.angle + (((n.angle - c.angle + 540) % 360) - 180) * t) * Math.PI) / 180);
+          const L = c.length,
+            W = c.width;
+          ctx.translate(0, L / 2);
+          if (z < 1.1) {
+            box(-2 / z, -2 / z, 4 / z, 4 / z, 2 / z, "#183c53");
+          } else {
+            if (selection?.car === c.id) box(-W / 2 - 0.32, -L / 2 - 0.32, W + 0.64, L + 0.64, 0.65, "#66f9fb");
+            box(-W / 2 + 0.16, -L / 2 + 0.31, W + 0.14, L, 0.45, "#172334a8");
+            box(-W / 2 - 0.05, -L / 2 - 0.06, W + 0.1, L + 0.12, 0.48, "#233444");
+            const paint = colors[Number(c.id.split("_").at(-1)) % colors.length] || "#edf3fc";
+            box(-W / 2, -L / 2, W, L, 0.44, paint);
+            box(-W * 0.43, -L * 0.3, W * 0.86, L * 0.62, 0.32, "#152a3c");
+            box(-W * 0.36, -L * 0.27, W * 0.72, L * 0.14, 0.18, "#476581");
+            box(-W * 0.36, -L * 0.13, W * 0.72, L * 0.32, 0.19, paint);
+            box(-W * 0.33, -L * 0.11, W * 0.59, L * 0.26, 0.16, "#ffffff44");
+            box(-W * 0.36, -L * 0.44, W * 0.67, L * 0.1, 0.14, "#ffffff38");
+            box(-W * 0.27, L * 0.45, W * 0.54, 0.19, 0.05, "#293d52");
+            for (const side of [-1, 1]) {
+              box(side * W * 0.5 - 0.12, -L * 0.17, 0.24, 0.2, 0.07, paint);
+              box(side * W * 0.31 - 0.18, -L / 2, 0.36, 0.17, 0.07, "#fffbdc");
+              box(side * W * 0.31 - 0.18, L / 2 - 0.17, 0.36, 0.18, 0.07, c.speed < 0.1 ? "#ff3828" : "#b93732");
+            }
+          }
+          ctx.restore();
+        }
+      markers = [];
+      if (z < 1.1) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 13px system-ui";
+        for (const spot of f.hotspots) {
+          const x = w / 2 + (spot.x - cx) * z,
+            y = h / 2 + (cy - spot.y) * z;
+          if (markers.some((m) => Math.hypot(m.x - x, m.y - y) < 34)) continue;
+          markers.push({ x, y, spot });
+          disk(ctx, x, y, 22, "#fc69302b");
+          disk(ctx, x, y, 15, "#fffefa");
+          disk(ctx, x, y, 12, "#cc4f21");
+          ctx.fillStyle = "white";
+          ctx.fillText(spot.count, x, y);
+        }
+        ctx.restore();
+      }
+      const car = f.byId.get(selection?.car),
+        r = f.roads.get(selection?.edge);
+      $("#inspect").textContent = selection?.car
+        ? car
+          ? `${car.id} · ${(car.speed * 3.6).toFixed(1)} km/h　车道 ${car.lane}`
+          : "该车不在当前帧"
+        : selection?.edge
+          ? `${byEdge.get(selection.edge).name || selection.edge} · ${r ? `${r.n} 辆 · 停车 ${r.stops.length} 辆 / ${((r.sum * 3.6) / r.n).toFixed(1)} km/h` : "当前无车"}`
+          : "";
+    }
+    controls.forEach((b, i) => (b.onclick = () => preset(i)));
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      const old = z;
+      z = Math.max(0.025, Math.min(36, z * Math.exp(-e.deltaY * 0.0018)));
+      cx += (e.clientX - w / 2) * (1 / old - 1 / z);
+      cy -= (e.clientY - h / 2) * (1 / old - 1 / z);
+      view = -1;
+      staticMap();
+    };
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      drag = [e.clientX, e.clientY, cx, cy];
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag) return;
+      cx = drag[2] - (e.clientX - drag[0]) / z;
+      cy = drag[3] + (e.clientY - drag[1]) / z;
+      staticMap();
+    };
+    canvas.onpointercancel = () => (drag = null);
+    canvas.onpointerup = (e) => {
+      if (!drag) return;
+      const moved = Math.hypot(e.clientX - drag[0], e.clientY - drag[1]);
+      drag = null;
+      if (moved > 4) return;
+      const x = cx + (e.clientX - w / 2) / z,
+        y = cy - (e.clientY - h / 2) / z;
+      selection = null;
+      if (z >= 1.1) {
+        let best = 2.9 + 3 / z;
+        for (const c of scene.frames[Math.floor(second) - 480].cars) {
+          const a = (c.angle * Math.PI) / 180,
+            d = Math.hypot(x - c.x + (Math.sin(a) * c.length) / 2, y - c.y + (Math.cos(a) * c.length) / 2);
+          if (d < best) {
+            best = d;
+            selection = { car: c.id };
+          }
+        }
+      } else {
+        const target = markers.find((m) => Math.hypot(m.x - e.clientX, m.y - e.clientY) < 17)?.spot;
+        if (target) {
+          cx = target.x;
+          cy = target.y;
+          z = Math.min(w, h - 110) / 100;
+          view = -1;
+          selection = { edge: target.edge };
+          staticMap();
+          return;
+        }
+        ctx.resetTransform();
+        ctx.lineWidth = 10 / z;
+        const edge = roads.find((e) => ctx.isPointInStroke(e.p, x, -y));
+        if (edge) selection = { edge: edge.id };
+      }
+      draw();
+    };
+    let raf;
+    function pause() {
+      cancelAnimationFrame(raf);
+      playing = false;
+      $("#play").textContent = "播放";
+    }
+    function tick(now) {
+      if (!playing) return;
+      second = Math.min(600, second + ((now - last) * rate) / 1000);
+      last = now;
+      draw();
+      if (second === 600) pause();
+      else raf = requestAnimationFrame(tick);
+    }
+    $("#play").onclick = () => {
+      if (playing) return pause();
+      if (second === 600) second = 480;
+      playing = true;
+      last = performance.now();
+      $("#play").textContent = "暂停";
+      raf = requestAnimationFrame(tick);
+    };
+    slider.oninput = () => {
+      pause();
+      second = +slider.value;
+      draw();
+    };
+    $("#reset").onclick = () => {
+      pause();
+      second = 533;
+      selection = null;
+      preset(2);
+    };
+    $("#rate").onclick = () => {
+      rate = rate === 4 ? 0.5 : rate * 2;
+      $("#rate").textContent = rate + "×";
+    };
+    $("#decor").onchange = staticMap;
+    $("#turns").onchange = draw;
+    window.onresize = resize;
+    resize();
+  </script>
+</html>

@@ -199,7 +199,9 @@ export class SumoMitigationExecutor {
       this.finalizing = true;
       await this.host.onFinalize(choice, { task, solved: trial.solved, subnetwork: trial.input.subnetwork, params: trial.appliedParams });
       update({ planApplied: choice === "keep", decision: choice });
-      const message = choice === "keep" ? "已采纳 SUMO 验证方案并持久化至本地治理配置（全城底图保持零污染）。" : "已放弃候选方案并卸下局部沙盘叠加层，原路网状态零损复原。";
+      const message = choice === "keep"
+        ? "已采纳方案，仅保存到本地 SUMO 配置，未修改 A/B Street 全城仿真。"
+        : "已放弃方案，未保存到本地 SUMO 配置，未修改 A/B Street 全城仿真。";
       record();
       mitigationStore.end(sessionId, id, "completed", message);
       return { type: "traffic-pi-mitigation", taskId: id, engine: "sumo-libsumo", engineMode: "sumo", status: "completed", decision: choice, planApplied: choice === "keep", roadId: task.targetRoadId, simulationTime: task.sumoMeta?.freezeSimTime, sourceDetectionId: task.sourceDetection?.detectionId, sumoMeta: task.sumoMeta, candidates: task.candidates, selectedId: task.selectedId, kind: task.kind, context: task.context, evidence: task.evidence, originalPlan: task.originalPlan, comparison: task.comparison, message };

@@ -1,0 +1,534 @@
+diff --git a/apps/game/src/app.rs b/apps/game/src/app.rs
+index 133ba13..ccbc918 100644
+--- a/apps/game/src/app.rs
++++ b/apps/game/src/app.rs
+@@ -178,6 +178,7 @@ impl App {
+                 .current_selection
+                 .as_ref()
+                 .and_then(|id| id.agent_id())
++                .filter(|id| !cache.hidden_agent(*id))
+             {
+                 if let Some(pt) = self.primary.sim.canonical_pt_for_agent(a, map) {
+                     // Usually we show selection with an outline, but no thickness/color is really
+@@ -232,6 +233,10 @@ impl App {
+             }
+         }
+ 
++        if let Some((near, far)) = &self.primary.agents.borrow().sumo {
++            g.redraw(if g.canvas.is_unzoomed() { far } else { near });
++        }
++
+         if let Some(i) = sample_intersection {
+             g.set_screencap_naming_hint(i);
+         }
+diff --git a/apps/game/src/render/agents.rs b/apps/game/src/render/agents.rs
+index f51edf2..56c0af0 100644
+--- a/apps/game/src/render/agents.rs
++++ b/apps/game/src/render/agents.rs
+@@ -1,5 +1,5 @@
+ use std::borrow::Borrow;
+-use std::collections::HashMap;
++use std::collections::{HashMap, HashSet};
+ 
+ use geom::{Circle, Pt2D, QuadTree, Time};
+ use map_gui::colors::ColorScheme;
+@@ -16,6 +16,10 @@ pub struct AgentCache {
+     /// This is controlled almost entirely by the minimap panel. It has no meaning in edit mode.
+     pub unzoomed_agents: UnzoomedAgents,
+ 
++    controlled: HashSet<map_model::RoadID>,
++    hidden: HashSet<sim::CarID>,
++    pub(crate) sumo: Option<(Drawable, Drawable)>,
++
+     // This time applies to agents_per_on. unzoomed has its own possibly separate Time!
+     time: Option<Time>,
+     agents_per_on: HashMap<Traversable, Vec<Box<dyn GameRenderable>>>,
+@@ -28,12 +32,41 @@ impl AgentCache {
+     pub fn new() -> AgentCache {
+         AgentCache {
+             unzoomed_agents: UnzoomedAgents::new(),
++            controlled: HashSet::new(),
++            hidden: HashSet::new(),
++            sumo: None,
+             time: None,
+             agents_per_on: HashMap::new(),
+             unzoomed: None,
+         }
+     }
+ 
++    // Both caches can outlive a change of ownership while simulation time is frozen.
++    pub(crate) fn set_controlled_roads(&mut self, roads: &[map_model::RoadID], map: &Map, sim: &Sim) -> usize {
++        let roads: HashSet<_> = roads.iter().copied().collect();
++        if roads != self.controlled {
++            self.hidden.clear();
++            if !roads.is_empty() {
++                for car in sim.get_all_draw_cars(map) {
++                    if car.id.vehicle_type == VehicleType::Car && car.status == sim::CarStatus::Moving && match car.on {
++                        Traversable::Lane(l) => roads.contains(&l.road),
++                        Traversable::Turn(t) => roads.contains(&t.src.road) || roads.contains(&t.dst.road),
++                    } {
++                        self.hidden.insert(car.id);
++                    }
++                }
++            }
++            self.controlled = roads;
++            self.agents_per_on.clear();
++            self.unzoomed = None;
++        }
++        self.hidden.len()
++    }
++
++    pub(crate) fn hidden_agent(&self, id: AgentID) -> bool {
++        matches!(id, AgentID::Car(car) if self.hidden.contains(&car))
++    }
++
+     pub fn get(&self, on: Traversable) -> Vec<&dyn GameRenderable> {
+         self.agents_per_on[&on]
+             .iter()
+@@ -57,6 +90,7 @@ impl AgentCache {
+ 
+         let mut list: Vec<Box<dyn GameRenderable>> = Vec::new();
+         for c in sim.get_draw_cars(on, map).into_iter() {
++            if self.hidden.contains(&c.id) { continue; }
+             list.push(draw_vehicle(c, map, sim, prerender, cs));
+         }
+         let (loners, crowds) = sim.get_draw_peds(on, map);
+@@ -109,6 +143,7 @@ impl AgentCache {
+                 Circle::new(Pt2D::new(0.0, 0.0), unzoomed_agent_radius(None)).to_polygon();
+ 
+             for agent in sim.get_unzoomed_agents(map) {
++                if self.hidden_agent(agent.id) { continue; }
+                 if let Some(mut color) = self.unzoomed_agents.color(&agent, cs) {
+                     // If the sim has highlighted people, then fade all others out.
+                     if highlighted
+diff --git a/apps/game/src/render/car.rs b/apps/game/src/render/car.rs
+index c732978..9aab890 100644
+--- a/apps/game/src/render/car.rs
++++ b/apps/game/src/render/car.rs
+@@ -30,63 +30,7 @@ impl DrawCar {
+     ) -> DrawCar {
+         let mut draw_default = GeomBatch::new();
+ 
+-        // Wheels
+-        for side in vec![
+-            input.body.shift_right(CAR_WIDTH / 2.0),
+-            input.body.shift_left(CAR_WIDTH / 2.0),
+-        ]
+-        .into_iter()
+-        .flatten()
+-        {
+-            let len = side.length();
+-            if len <= Distance::meters(2.0) {
+-                // The original body may be fine, but sometimes shifting drastically shortens the
+-                // length due to miter threshold chopping. Just give up on wheels in that case
+-                // instead of crashing.
+-                continue;
+-            }
+-            draw_default.push(
+-                cs.bike_frame,
+-                side.exact_slice(Distance::meters(0.5), Distance::meters(1.0))
+-                    .make_polygons(OUTLINE_THICKNESS / 2.0),
+-            );
+-            draw_default.push(
+-                cs.bike_frame,
+-                side.exact_slice(len - Distance::meters(2.0), len - Distance::meters(1.5))
+-                    .make_polygons(OUTLINE_THICKNESS / 2.0),
+-            );
+-        }
+-
+-        let body_polygon = input.body.make_polygons(CAR_WIDTH);
+-
+-        let draw_body = if input.body.length() < Distance::meters(1.1) {
+-            // Simpler shape while appearing from a border
+-            Tessellation::from(body_polygon.clone())
+-        } else {
+-            let front_corner = input.body.length() - Distance::meters(1.0);
+-            let thick_line = Tessellation::from(
+-                input
+-                    .body
+-                    .exact_slice(Distance::ZERO, front_corner)
+-                    .make_polygons(CAR_WIDTH),
+-            );
+-
+-            let (corner_pt, corner_angle) = input.body.must_dist_along(front_corner);
+-            let tip_pt = input.body.last_pt();
+-            let tip_angle = input.body.last_line().angle();
+-            // If this fails for any reason, just fallback to the simple shape
+-            match Ring::new(vec![
+-                corner_pt.project_away(CAR_WIDTH / 2.0, corner_angle.rotate_degs(90.0)),
+-                corner_pt.project_away(CAR_WIDTH / 2.0, corner_angle.rotate_degs(-90.0)),
+-                tip_pt.project_away(CAR_WIDTH / 4.0, tip_angle.rotate_degs(-90.0)),
+-                tip_pt.project_away(CAR_WIDTH / 4.0, tip_angle.rotate_degs(90.0)),
+-                corner_pt.project_away(CAR_WIDTH / 2.0, corner_angle.rotate_degs(90.0)),
+-            ]) {
+-                Ok(front) => Tessellation::from(front.into_polygon()).union(thick_line),
+-                Err(_) => thick_line,
+-            }
+-        };
+-        draw_default.push(zoomed_color_car(&input, sim, cs), draw_body);
++        let body_polygon = draw_car_body(&mut draw_default, &input.body, cs, zoomed_color_car(&input, sim, cs));
+ 
+         if input.status == CarStatus::Parked {
+             draw_default.append(
+@@ -261,3 +205,63 @@ fn zoomed_color_car(input: &DrawCarInput, sim: &Sim, cs: &ColorScheme) -> Color
+         grey_out_unhighlighted_people(color, &input.person, sim)
+     }
+ }
++
++pub(crate) fn draw_car_body(draw_default: &mut GeomBatch, body: &PolyLine, cs: &ColorScheme, color: Color) -> Polygon {
++    // Wheels
++    for side in vec![
++        body.shift_right(CAR_WIDTH / 2.0),
++        body.shift_left(CAR_WIDTH / 2.0),
++    ]
++    .into_iter()
++    .flatten()
++    {
++        let len = side.length();
++        if len <= Distance::meters(2.0) {
++            // The original body may be fine, but sometimes shifting drastically shortens the
++            // length due to miter threshold chopping. Just give up on wheels in that case
++            // instead of crashing.
++            continue;
++        }
++        draw_default.push(
++            cs.bike_frame,
++            side.exact_slice(Distance::meters(0.5), Distance::meters(1.0))
++                .make_polygons(OUTLINE_THICKNESS / 2.0),
++        );
++        draw_default.push(
++            cs.bike_frame,
++            side.exact_slice(len - Distance::meters(2.0), len - Distance::meters(1.5))
++                .make_polygons(OUTLINE_THICKNESS / 2.0),
++        );
++    }
++
++    let body_polygon = body.make_polygons(CAR_WIDTH);
++
++    let draw_body = if body.length() < Distance::meters(1.1) {
++        // Simpler shape while appearing from a border
++        Tessellation::from(body_polygon.clone())
++    } else {
++        let front_corner = body.length() - Distance::meters(1.0);
++        let thick_line = Tessellation::from(
++            body
++                .exact_slice(Distance::ZERO, front_corner)
++                .make_polygons(CAR_WIDTH),
++        );
++
++        let (corner_pt, corner_angle) = body.must_dist_along(front_corner);
++        let tip_pt = body.last_pt();
++        let tip_angle = body.last_line().angle();
++        // If this fails for any reason, just fallback to the simple shape
++        match Ring::new(vec![
++            corner_pt.project_away(CAR_WIDTH / 2.0, corner_angle.rotate_degs(90.0)),
++            corner_pt.project_away(CAR_WIDTH / 2.0, corner_angle.rotate_degs(-90.0)),
++            tip_pt.project_away(CAR_WIDTH / 4.0, tip_angle.rotate_degs(-90.0)),
++            tip_pt.project_away(CAR_WIDTH / 4.0, tip_angle.rotate_degs(90.0)),
++            corner_pt.project_away(CAR_WIDTH / 2.0, corner_angle.rotate_degs(90.0)),
++        ]) {
++            Ok(front) => Tessellation::from(front.into_polygon()).union(thick_line),
++            Err(_) => thick_line,
++        }
++    };
++    draw_default.push(color, draw_body);
++    body_polygon
++}
+diff --git a/apps/game/src/render/mod.rs b/apps/game/src/render/mod.rs
+index 98e4efb..58c7594 100644
+--- a/apps/game/src/render/mod.rs
++++ b/apps/game/src/render/mod.rs
+@@ -8,6 +8,7 @@ use widgetry::{Color, GfxCtx, Prerender};
+ 
+ pub use crate::render::agents::{AgentCache, UnzoomedAgents};
+ use crate::render::bike::DrawBike;
++pub(crate) use crate::render::car::draw_car_body;
+ use crate::render::car::DrawCar;
+ pub use crate::render::pedestrian::{DrawPedCrowd, DrawPedestrian};
+ use crate::ID;
+diff --git a/apps/game/src/sandbox/mod.rs b/apps/game/src/sandbox/mod.rs
+index 59958ae..5619e74 100644
+--- a/apps/game/src/sandbox/mod.rs
++++ b/apps/game/src/sandbox/mod.rs
+@@ -163,7 +163,7 @@ impl State<App> for SandboxMode {
+             }
+         }
+ 
+-        if let Some(ref mut tp) = self.controls.time_panel.as_mut().filter(|_| !self.traffic_pi.task_locked()) {
++        if let Some(ref mut tp) = self.controls.time_panel.as_mut().filter(|_| !self.traffic_pi.task_locked() && !self.traffic_pi.sumo_active()) {
+             if let Some(t) = tp.event(ctx, app, Some(&self.gameplay_mode)) {
+                 return t;
+             }
+diff --git a/apps/game/src/traffic_pi.rs b/apps/game/src/traffic_pi.rs
+index ea58dce..62eb1af 100644
+--- a/apps/game/src/traffic_pi.rs
++++ b/apps/game/src/traffic_pi.rs
+@@ -166,6 +166,17 @@ fn camera_area(ctx: &EventCtx, p: &Value) -> Result<(f64, f64, f64, f64)> {
+ }
+ 
+ impl TrafficPi {
++    pub fn sumo_active(&self) -> bool {
++        self.sumo_overlay.as_ref().map_or(false, |o| o.takeover)
++    }
++
++    fn clear_sumo(&mut self, app: &App) {
++        self.sumo_overlay = None;
++        let mut cache = app.primary.agents.borrow_mut();
++        cache.sumo = None;
++        cache.set_controlled_roads(&[], &app.primary.map, &app.primary.sim);
++    }
++
+     pub fn event(&mut self, ctx: &mut EventCtx, app: &mut App, panel: &mut TimePanel) {
+         if !self.initialized {
+             panel.pause(ctx, app);
+@@ -429,6 +440,7 @@ impl TrafficPi {
+         let action = cmd["action"].as_str().context("Missing action")?;
+         let p = &cmd["params"];
+         if action.starts_with("mitigation_") && action != "mitigation_context" {
++            if self.sumo_active() { self.clear_sumo(app); }
+             return self.task_command(ctx, app, panel, action, p).map(Some);
+         }
+         let read_or_camera = ["get_object_details", "get_simulation_state", "get_view_state", "get_road_metrics", "get_intersection_metrics", "get_signal_plan", "mitigation_context", "cancel_camera", "focus_on_road", "focus_on_intersection", "set_signal_visualization", "get_intersection_origins", "set_intersection_origin_visualization", "fit_roads", "global_view", "zoom_view"].contains(&action);
+@@ -509,6 +521,7 @@ impl TrafficPi {
+                 self.state(app, panel)
+             }
+             "resume" => {
++                if self.sumo_active() { self.clear_sumo(app); }
+                 let speed = panel.traffic_pi_speed();
+                 let setting = if speed == 5.0 { SpeedSetting::Fast } else if speed == 30.0 { SpeedSetting::Faster } else if speed == 3600.0 { SpeedSetting::Fastest } else { SpeedSetting::Realtime };
+                 panel.resume(ctx, app, setting);
+@@ -539,6 +552,7 @@ impl TrafficPi {
+                     bail!("Unsupported speed")
+                 };
+                 if action == "faster" {
++                    if self.sumo_active() { self.clear_sumo(app); }
+                     panel.resume(ctx, app, setting);
+                 } else {
+                     panel.traffic_pi_set_speed(ctx, app, setting);
+@@ -820,6 +834,7 @@ impl TrafficPi {
+                     bail!("Invalid target time");
+                 }
+                 panel.pause(ctx, app);
++                if self.sumo_active() { self.clear_sumo(app); }
+                 self.advance = Some(Advance {
+                     id: cmd["id"].as_str().unwrap_or("").to_string(),
+                     target: Time::START_OF_DAY + Duration::seconds(target),
+@@ -868,9 +883,13 @@ impl TrafficPi {
+                 json!({"comparable":true,"changes":changes,"startTimeSeconds":a.start,"durationSeconds":a.duration,"scene":a.scenario,"randomSeed":app.primary.current_flags.sim_flags.rng_seed,"simulationTime":seconds(app)})
+             }
+             "export_local_subnetwork" => self.export_local_subnetwork(app, p)?,
+-            "set_sumo_overlay_frame" => self.set_sumo_overlay_frame(app, p)?,
++            "set_sumo_overlay_frame" => {
++                let result = self.set_sumo_overlay_frame(ctx, app, p)?;
++                if self.sumo_active() && !panel.is_paused() { panel.pause(ctx, app); }
++                result
++            }
+             "clear_sumo_overlay" => {
+-                self.sumo_overlay = None;
++                self.clear_sumo(app);
+                 json!({"cleared": true})
+             }
+             _ => bail!("Unknown Traffic Pi action: {}", action),
+diff --git a/apps/game/src/traffic_sumo.rs b/apps/game/src/traffic_sumo.rs
+index 1d42ac6..5167e5d 100644
+--- a/apps/game/src/traffic_sumo.rs
++++ b/apps/game/src/traffic_sumo.rs
+@@ -21,7 +21,7 @@ struct SumoSignalDraw {
+ struct SumoOverlay {
+     subnetwork_roads: Vec<RoadID>,
+     target_road: Option<RoadID>,
+-    vehicles: Vec<SumoVehicleDraw>,
++    takeover: bool,
+     signals: Vec<SumoSignalDraw>,
+     road_queues: Vec<(RoadID, f64)>,
+     label: String,
+@@ -281,7 +281,7 @@ impl TrafficPi {
+         }))
+     }
+ 
+-    fn set_sumo_overlay_frame(&mut self, app: &App, p: &Value) -> Result<Value> {
++    fn set_sumo_overlay_frame(&mut self, ctx: &EventCtx, app: &App, p: &Value) -> Result<Value> {
+         let map = &app.primary.map;
+         let subnetwork_roads: Vec<RoadID> = p["subnetworkRoadIds"]
+             .as_array()
+@@ -372,65 +372,15 @@ impl TrafficPi {
+             .and_then(|id| map.maybe_get_i(IntersectionID(id as usize)))
+             .map(|i| i.polygon.center());
+ 
+-        let vehicle_count = vehicles.len();
+-        self.sumo_overlay = Some(SumoOverlay {
+-            subnetwork_roads,
+-            target_road,
+-            vehicles,
+-            signals,
+-            road_queues,
+-            label,
+-            anchor,
+-        });
+-        Ok(json!({ "renderedVehicles": vehicle_count }))
+-    }
+-
+-    fn draw_sumo_overlay(&self, g: &mut GfxCtx, app: &App) {
+-        let Some(overlay) = &self.sumo_overlay else {
+-            return;
+-        };
+-        let map = &app.primary.map;
+-        let outline_w = Distance::meters((1.2 / g.canvas.cam_zoom).clamp(0.45, 2.2));
+-        for rid in &overlay.subnetwork_roads {
+-            if let Some(r) = map.maybe_get_r(*rid) {
+-                let poly = r.get_thick_polygon();
+-                // Subtle tint so A/B Street lane markings stay crisp while highlighting the 2-hop zone
+-                g.draw_polygon(Color::hex("#0f172a").alpha(0.32), poly.clone());
+-                let border = if overlay.target_road == Some(*rid) {
+-                    Color::hex("#fb923c").alpha(0.92)
+-                } else {
+-                    Color::hex("#38bdf8").alpha(0.72)
+-                };
+-                g.draw_polygon(border, poly.to_outline(outline_w));
+-            }
+-        }
+-        for (rid, q) in &overlay.road_queues {
+-            if let Some(r) = map.maybe_get_r(*rid) {
+-                let alpha = (*q / 22.0).clamp(0.08, 0.30);
+-                let color = if *q >= 12.0 {
+-                    Color::hex("#ef4444")
+-                } else if *q >= 5.0 {
+-                    Color::hex("#f97316")
+-                } else {
+-                    Color::hex("#eab308")
+-                };
+-                g.draw_polygon(color.alpha(alpha as f32), r.get_thick_polygon());
+-            }
++        let takeover = p["nativeTakeover"].as_bool().unwrap_or(false);
++        if takeover && (subnetwork_roads.is_empty() || !p["vehicles"].is_array()) {
++            bail!("SUMO takeover requires mapped roads and a vehicle frame");
+         }
+-        for sig in &overlay.signals {
+-            if let Ok(line) = Line::new(Pt2D::new(sig.x1, sig.y1), Pt2D::new(sig.x2, sig.y2)) {
+-                let color = match sig.state.as_str() {
+-                    "g" | "G" => Color::hex("#22c55e"),
+-                    "y" | "Y" => Color::hex("#facc15"),
+-                    _ => Color::hex("#ef4444"),
+-                };
+-                g.draw_polygon(color, line.make_polygons(Distance::meters(1.0)));
+-            }
+-        }
+-        let car_width = Distance::meters(1.75);
++        let mut near = widgetry::GeomBatch::new();
++        let mut far = widgetry::GeomBatch::new();
++        let mut vehicle_count = 0;
+         let car_len = Distance::meters(4.5);
+-        let wheel_w = Distance::meters(0.25);
+-        for v in &overlay.vehicles {
++        for v in &vehicles {
+             // Snap directly onto A/B Street's exact lane centerline whenever on a mapped road
+             let snapped_body: Option<geom::PolyLine> = v.road_id.and_then(|rid| {
+                 let r = map.maybe_get_r(rid)?;
+@@ -488,48 +438,66 @@ impl TrafficPi {
+                 _ => Color::hex("#2ea885"),
+             };
+ 
+-            // Native A/B Street car wheels along left/right sides
+-            for side in [body.shift_right(car_width / 2.0), body.shift_left(car_width / 2.0)]
+-                .into_iter()
+-                .flatten()
+-            {
+-                let len = side.length();
+-                if len <= Distance::meters(2.1) {
+-                    continue;
+-                }
+-                g.draw_polygon(
+-                    Color::hex("#cbd5e1"),
+-                    side.exact_slice(Distance::meters(0.5), Distance::meters(1.0))
+-                        .make_polygons(wheel_w),
+-                );
+-                g.draw_polygon(
+-                    Color::hex("#cbd5e1"),
+-                    side.exact_slice(len - Distance::meters(2.0), len - Distance::meters(1.5))
+-                        .make_polygons(wheel_w),
+-                );
+-            }
++            crate::render::draw_car_body(&mut near, &body, &app.cs, color);
++            let radius = crate::render::unzoomed_agent_radius(Some(sim::VehicleType::Car));
++            far.push(color, geom::Circle::new(body.last_pt(), radius).to_polygon());
++            vehicle_count += 1;
++        }
++        let mut cache = app.primary.agents.borrow_mut();
++        let hidden = cache.set_controlled_roads(if takeover { &subnetwork_roads } else { &[] }, map, &app.primary.sim);
++        cache.sumo = if vehicle_count > 0 { Some((ctx.upload(near), ctx.upload(far))) } else { None };
++        self.sumo_overlay = Some(SumoOverlay {
++            subnetwork_roads,
++            target_road,
++            takeover,
++            signals,
++            road_queues,
++            label,
++            anchor,
++        });
++        Ok(json!({ "renderedVehicles": vehicle_count, "hiddenNativeVehicles": hidden, "nativeTakeover": takeover }))
++    }
+ 
+-            // Native A/B Street tapered car body (rectangular rear + tapered front nose)
+-            if body.length() < Distance::meters(1.3) {
+-                g.draw_polygon(color, body.make_polygons(car_width));
+-            } else {
+-                let front_corner = body.length() - Distance::meters(1.0);
+-                let rear_poly = body
+-                    .exact_slice(Distance::ZERO, front_corner)
+-                    .make_polygons(car_width);
+-                let (corner_pt, corner_angle) = body.must_dist_along(front_corner);
+-                let tip_pt = body.last_pt();
+-                let tip_angle = body.last_line().angle();
+-                g.draw_polygon(color, rear_poly);
+-                if let Ok(ring) = geom::Ring::new(vec![
+-                    corner_pt.project_away(car_width / 2.0, corner_angle.rotate_degs(90.0)),
+-                    corner_pt.project_away(car_width / 2.0, corner_angle.rotate_degs(-90.0)),
+-                    tip_pt.project_away(car_width / 4.0, tip_angle.rotate_degs(-90.0)),
+-                    tip_pt.project_away(car_width / 4.0, tip_angle.rotate_degs(90.0)),
+-                    corner_pt.project_away(car_width / 2.0, corner_angle.rotate_degs(90.0)),
+-                ]) {
+-                    g.draw_polygon(color, ring.into_polygon());
+-                }
++    fn draw_sumo_overlay(&self, g: &mut GfxCtx, app: &App) {
++        let Some(overlay) = &self.sumo_overlay else {
++            return;
++        };
++        let map = &app.primary.map;
++        let outline_w = Distance::meters((1.2 / g.canvas.cam_zoom).clamp(0.45, 2.2));
++        for rid in &overlay.subnetwork_roads {
++            if let Some(r) = map.maybe_get_r(*rid) {
++                let poly = r.get_thick_polygon();
++                // Subtle tint so A/B Street lane markings stay crisp while highlighting the 2-hop zone
++                g.draw_polygon(Color::hex("#0f172a").alpha(0.32), poly.clone());
++                let border = if overlay.target_road == Some(*rid) {
++                    Color::hex("#fb923c").alpha(0.92)
++                } else {
++                    Color::hex("#38bdf8").alpha(0.72)
++                };
++                g.draw_polygon(border, poly.to_outline(outline_w));
++            }
++        }
++        for (rid, q) in &overlay.road_queues {
++            if let Some(r) = map.maybe_get_r(*rid) {
++                let alpha = (*q / 22.0).clamp(0.08, 0.30);
++                let color = if *q >= 12.0 {
++                    Color::hex("#ef4444")
++                } else if *q >= 5.0 {
++                    Color::hex("#f97316")
++                } else {
++                    Color::hex("#eab308")
++                };
++                g.draw_polygon(color.alpha(alpha as f32), r.get_thick_polygon());
++            }
++        }
++        for sig in &overlay.signals {
++            if let Ok(line) = Line::new(Pt2D::new(sig.x1, sig.y1), Pt2D::new(sig.x2, sig.y2)) {
++                let color = match sig.state.as_str() {
++                    "g" | "G" => Color::hex("#22c55e"),
++                    "y" | "Y" => Color::hex("#facc15"),
++                    _ => Color::hex("#ef4444"),
++                };
++                g.draw_polygon(color, line.make_polygons(Distance::meters(1.0)));
+             }
+         }
+         let _ = (&overlay.label, &overlay.anchor);

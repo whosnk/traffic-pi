@@ -8,13 +8,17 @@ import type {
 export type ThemePalette = {
   bg: string;
   landGrid: string;
+  landGridOpacity: number;
   buildingLow: string;
   buildingHigh: string;
   buildingOpacity: number;
+  buildingRoofLine: string;
   roadCasing: string;
+  sidewalk: string;
   roadBase: string;
   asphalt: string;
   laneDivider: string;
+  centerYellow: string;
   turnArc: string;
   subnetworkHalo: string;
   signalDot: string;
@@ -25,34 +29,42 @@ export type ThemePalette = {
 
 export const THEME_PALETTES: Record<SumoCanvasTheme, ThemePalette> = {
   dark: {
-    bg: "#09111c",
-    landGrid: "#263b52",
-    buildingLow: "#1c2c42",
-    buildingHigh: "#335073",
-    buildingOpacity: 0.62,
-    roadCasing: "#101925",
-    roadBase: "#1e324a",
-    asphalt: "#1b2636",
-    laneDivider: "rgba(226, 238, 255, 0.55)",
-    turnArc: "rgba(96, 189, 255, 0.24)",
-    subnetworkHalo: "#38bdf8",
+    bg: "#0b0f16",
+    landGrid: "#1c2635",
+    landGridOpacity: 0.24,
+    buildingLow: "#1b2432",
+    buildingHigh: "#2b394e",
+    buildingOpacity: 0.34,
+    buildingRoofLine: "rgba(148, 184, 224, 0.24)",
+    roadCasing: "#2b3545",
+    sidewalk: "#151c27",
+    roadBase: "#1e2530",
+    asphalt: "#1e2530",
+    laneDivider: "rgba(235, 243, 255, 0.62)",
+    centerYellow: "#eab308",
+    turnArc: "rgba(148, 197, 255, 0.26)",
+    subnetworkHalo: "rgba(56, 189, 248, 0.42)",
     signalDot: "#22d3ee",
     junctionDot: "#64748b",
     labelText: "#dce9f8",
     labelHalo: "#09111c",
   },
   paper: {
-    bg: "#eef2f5",
-    landGrid: "#c9d5e0",
-    buildingLow: "#d8e1eb",
-    buildingHigh: "#b6c4d4",
-    buildingOpacity: 0.72,
-    roadCasing: "#b8c4d0",
-    roadBase: "#ffffff",
-    asphalt: "#4a5565",
-    laneDivider: "rgba(255, 255, 255, 0.78)",
+    bg: "#eff2f6",
+    landGrid: "#d5dde6",
+    landGridOpacity: 0.36,
+    buildingLow: "#dbe3ec",
+    buildingHigh: "#c4d0de",
+    buildingOpacity: 0.42,
+    buildingRoofLine: "rgba(100, 116, 139, 0.28)",
+    roadCasing: "#cfd8e3",
+    sidewalk: "#e1e7ef",
+    roadBase: "#485363",
+    asphalt: "#485363",
+    laneDivider: "rgba(255, 255, 255, 0.82)",
+    centerYellow: "#d97706",
     turnArc: "rgba(14, 116, 144, 0.28)",
-    subnetworkHalo: "#0284c7",
+    subnetworkHalo: "rgba(2, 132, 199, 0.36)",
     signalDot: "#0d9488",
     junctionDot: "#94a3b8",
     labelText: "#1e293b",
@@ -209,10 +221,12 @@ export function buildMicroGeoJsons(micro: SumoMicroGeometry | null) {
     geometry: { type: "LineString"; coordinates: [number, number][] };
   }[] = [];
   const edgeFeatures: GeoJSON.Feature<GeoJSON.LineString>[] = [];
+  const medianEdges = new Set(micro?.centerMedians?.flatMap((median) => median.edgeIds));
 
   for (const [edgeId, edgeLanes] of lanesByEdge.entries()) {
     edgeLanes.sort((a, b) => a.index - b.index);
     for (const [lane, side] of [[edgeLanes[0], 1], [edgeLanes[edgeLanes.length - 1], -1]] as const) {
+      if (side === -1 && medianEdges.has(edgeId)) continue;
       if (lane.coords.length < 2) continue;
       edgeFeatures.push({ type: "Feature", properties: { width: lane.width, side },
         geometry: { type: "LineString", coordinates: lane.coords } });
@@ -279,6 +293,13 @@ export function buildMicroGeoJsons(micro: SumoMicroGeometry | null) {
         }
       : { type: "FeatureCollection" as const, features: [] };
 
-  return { junctionPolygons, lanes, laneDividers, turnArcs, subzoneBox,
+  const centerMedians: GeoJSON.FeatureCollection<GeoJSON.LineString> = {
+    type: "FeatureCollection",
+    features: (micro?.centerMedians ?? []).filter((m) => m.coords.length >= 2).map((m) => ({
+      type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: m.coords },
+    })),
+  };
+
+  return { junctionPolygons, lanes, laneDividers, turnArcs, subzoneBox, centerMedians,
     laneEdges: { type: "FeatureCollection" as const, features: edgeFeatures } };
 }

@@ -27,6 +27,23 @@ cargo install wasm-bindgen-cli --version 0.2.88 --locked --root .next/wasm-tools
 
 构建脚本只生成 `.next/abstreet-candidate` 候选包，不替换部署文件。手工构建可应用完整补丁、复制 `zh_cn.rs`，然后执行与脚本相同的 Cargo/wasm-bindgen 命令。临时源码目录不属于交付依赖；持久源码以补丁为准。
 
+### 原生车辆接管（隔离候选版）
+
+从另一份干净的 `c0d3b73` 源码开始，在项目根目录执行下列命令。使用上面的工具链，保持 30141 开发服务运行，安装 Chrome，并激活可运行 `integrations.local_sumo.solver` 的 Python 环境。任一步失败即停止。
+
+```powershell
+$src = '.traffic-pi/cache/abstreet-native'
+$custom = Resolve-Path third-party/abstreet/customization
+git -C $src apply "$custom/v0.3.49-traffic-pi.patch"
+git -C $src apply "$custom/native-takeover.patch"
+Copy-Item "$custom/zh_cn.rs" "$src/widgetry/src/zh_cn.rs"
+cargo +1.75.0 build --manifest-path "$src/Cargo.toml" --target-dir "$src/target" -p game --lib --target wasm32-unknown-unknown --no-default-features --features wasm --release --locked
+& .next/wasm-tools/bin/wasm-bindgen.exe "$src/target/wasm32-unknown-unknown/release/game.wasm" --out-dir "$src/wasm_pkg" --target web --out-name game
+node third-party/abstreet/customization/check-native-takeover.mjs
+```
+
+验收脚本仅在测试页替换 JS/WASM，完整初始化至 08:00，不使用正式版快照。截图写入 `.traffic-pi/cache/native-check`。`nativeTakeover: true` 暂停 A/B Street，隐藏子网道路和相连转向上的非停放小汽车，空帧仍保持接管；静态预览不接管。清除后恢复原车但保留暂停状态。SUMO 车辆只参与绘制，不写入原生仿真或统计。正式切换前需为新引擎重新生成并核验快照。
+
 替换前保留部署中的 `game.js` 与 `game_bg.wasm`。先用 `node e2e/abstreet-workflow-bridge.mjs` 采集旧版对照，再设置 `TRAFFIC_PI_CANDIDATE=1` 运行同一测试，验证指标、信号、采集对比及镜头接口。通过后成对替换生成文件，并运行 `e2e/congestion-bridge.mjs` 与 `TRAFFIC_PI_REAL_BRIDGE=1` 的工作区测试。不要单独替换其中一个文件。
 
 该 WASM 包暴露 Traffic Pi 命令桥，读取仿真状态、道路与路口指标，移动镜头和高亮道路，推进仿真，保存、修改及恢复信号方案，并按同一检查点和统计时段采集 A/B 指标。

@@ -72,7 +72,8 @@ class CanvasSimulation:
         hops = _number(scope, 'hops', 2, 1, 3)
         self.prepared = prepared = prepare_subnetwork(source, hops)
         net = prepared.net
-        self.geometry = extract_micro_geometry(net, prepared.projector, prepared.edge_id_to_road_id)
+        self.geometry = extract_micro_geometry(net, prepared.projector, prepared.edge_id_to_road_id,
+                                               {eid: meta['name'] for eid, meta in prepared.edge_meta.items()})
         self.signals = extract_signals_meta(net)
         self.edge_ids = self.geometry['subnetworkEdgeIds']
         node = net.getNode(prepared.center_junction_id)

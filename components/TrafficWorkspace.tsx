@@ -54,13 +54,15 @@ export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedS
   const switchReason = () => scenarioSwitchReason({ mitigationBusy: mitigationStore.switchBlocked(), detectionBusy: congestionStore.busy(), agentBusy });
   const title = {
     abstreet: "仿真工作台",
-    "smart-canvas": "智慧交通画布",
+    "smart-canvas": twin ? (twin.result ? "渝中 · SUMO 局部回放" : "渝中 · SUMO 局部静态预览") : "智慧交通画布",
     sumo: "仿真实验",
     gis: "分析与报告",
   }[view];
   return <section id="traffic-workspace" className="traffic-workspace" data-open={open} data-view={view} inert={!open} aria-hidden={!open} aria-label="交通工作区">
     <header className="traffic-workspace-header">
-      <div><small>TRAFFIC PI</small><strong>{title}</strong><span>{view === "gis" ? "空间分析与图层 · GIS" : view === "abstreet" ? "城市交通 / 高速公路 · A/B Street" : view === "smart-canvas" ? "MapLibre 2.5D · libsumo 局部精准仿真" : view === "sumo" ? `${context?.scenarioName ?? "选择实验场景"} · SUMO` : "按场景选择可视化与计算能力"}</span></div>
+      <div><small>TRAFFIC PI</small><strong>{title}</strong><span>{twin
+        ? `A/B Street 全城已暂停 · 仅显示 ${twin.subnetwork.hops} 跳子网`
+        : view === "gis" ? "空间分析与图层 · GIS" : view === "abstreet" ? "城市交通 / 高速公路 · A/B Street" : view === "smart-canvas" ? "MapLibre 2.5D · libsumo 局部精准仿真" : view === "sumo" ? `${context?.scenarioName ?? "选择实验场景"} · SUMO` : "按场景选择可视化与计算能力"}</span></div>
       <div className="traffic-workspace-actions">
         {twin && <button type="button" onClick={() => setInspection(null)}>← 返回 A/B Street 静帧</button>}
         <button type="button" onClick={onToggleChat} aria-expanded={chatOpen}>对话</button>

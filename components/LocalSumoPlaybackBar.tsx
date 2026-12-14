@@ -99,7 +99,7 @@ export function LocalSumoPlaybackBar({
     >
       <div className={styles.topRow}>
         <div className={styles.identity}>
-          <span className={styles.engineTag}>SUMO {result.hops}跳精仿</span>
+          <span className={styles.engineTag}>SUMO {result.hops} 跳子网</span>
           <strong>{result.targetRoadName || `道路 ${result.targetRoadId ?? ""}`}</strong>
           {isFinished ? (
             <span className={styles.doneBadge}>本轮 {duration}s 回放已结束</span>
@@ -228,7 +228,7 @@ export function LocalSumoPlaybackBar({
           className={styles.slider}
         />
         <span className={styles.clock}>
-          {clockSec.toFixed(1)}s / {duration}s · {curr?.v.length ?? 0} 辆
+          局部回放 {clockSec.toFixed(1)}s / {duration}s · {curr?.v.length ?? 0} 辆
           {playing && wallRemainingSec > 0 ? `（约剩 ${wallRemainingSec}s）` : ""}
         </span>
         <select

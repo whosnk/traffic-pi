@@ -53,7 +53,8 @@ def main():
                     if abstreet:
                         prepared = config.prepared
                         prepared.projector.convert = lambda x, y: (x, -y)
-                        config.geometry = extract_micro_geometry(prepared.net, prepared.projector, prepared.edge_id_to_road_id)
+                        config.geometry = extract_micro_geometry(prepared.net, prepared.projector, prepared.edge_id_to_road_id,
+                                                                 {eid: meta['name'] for eid, meta in prepared.edge_meta.items()})
                     simulation = resources.enter_context(config.run(candidate=round_name == 'candidate'))
                     emit(type='ready', microGeometry=config.geometry, signalsMeta=simulation.signals,
                          subnetworkStats=config.stats, strategy=config.strategy, strategyTitle=STRATEGY_TITLES[config.strategy],

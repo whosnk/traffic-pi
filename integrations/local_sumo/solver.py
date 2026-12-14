@@ -1334,7 +1334,8 @@ def solve(payload: dict[str, Any]) -> dict[str, Any]:
 
         projector = geometry.GeoProjector(net, subnetwork=subnetwork)
         edge_id_to_road_id = {eid: meta["roadId"] for eid, meta in edge_meta.items() if net.hasEdge(eid)}
-        canvas_micro = geometry.extract_micro_geometry(net, projector, edge_id_to_road_id)
+        canvas_micro = geometry.extract_micro_geometry(net, projector, edge_id_to_road_id,
+                                                       {eid: meta['name'] for eid, meta in edge_meta.items()})
         state_indices = {link: i for i, link in enumerate(signal_link_map)}
 
         return {
