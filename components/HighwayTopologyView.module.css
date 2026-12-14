@@ -1,0 +1,322 @@
+.frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  container-type: size;
+  background: #edf4f9;
+  color: #234561;
+  font-size: 12px;
+}
+
+.header,
+.toolbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #d0dfe9;
+  background: #f8fbfd;
+}
+
+.header {
+  justify-content: space-between;
+  min-height: 32px;
+}
+
+.header strong {
+  font-size: 13px;
+}
+
+.header strong span {
+  margin-inline-start: 7px;
+  color: #557084;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.header ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 11px;
+  margin: 0;
+  padding: 0;
+  color: #526c80;
+  list-style: none;
+}
+
+.header b {
+  color: #214d6d;
+}
+
+.toolbar {
+  gap: 4px 10px;
+}
+
+.toolbar form,
+.filters,
+.filters label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.toolbar input:not([type="checkbox"]),
+.toolbar select,
+.frame .toolbar button {
+  padding: 3px 6px;
+  border: 1px solid #c5d6e4;
+  border-radius: 4px;
+  background: #fff;
+  color: #224b68;
+  min-height: 26px;
+}
+
+.toolbar input:not([type="checkbox"]) {
+  width: clamp(84px, 17cqi, 142px);
+}
+
+.toolbar input[type="checkbox"] {
+  margin: 0;
+  accent-color: #28628b;
+}
+
+.filters label {
+  white-space: nowrap;
+}
+
+.searchStatus {
+  position: absolute;
+  left: 10px;
+  top: 100%;
+  margin: 4px 0;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: #854331;
+  background: #fff5e9;
+  pointer-events: none;
+}
+
+.viewport {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(#dce8f27a 1px, transparent 1px),
+    linear-gradient(90deg, #dce8f27a 1px, transparent 1px), #f1f6fa;
+  background-size: 24px 24px;
+}
+
+.diagram {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.diagram:active { cursor: grabbing; }
+
+.edge, .node { cursor: pointer; outline: none; }
+
+.edgeLine,
+.arrow { --road: #234f76; }
+.edgeLine[data-road="ramp"],
+.arrow[data-road="ramp"] { --road: #b67341; }
+.edgeLine[data-road="other"],
+.arrow[data-road="other"] { --road: #728b9d; }
+
+.edgeLine {
+  stroke: var(--road);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.edgeLine[data-road="ramp"] { stroke-width: 1.28; }
+.edgeHit { stroke: transparent; stroke-width: 8; }
+.arrow { fill: var(--road); stroke: #fff; stroke-width: 0.5; }
+.edge[data-highlighted="true"] .edgeLine,
+.edge:focus-visible .edgeLine { stroke: #d15f35; stroke-width: 2.75; }
+.edge[data-highlighted="true"] .arrow { fill: #d15f35; }
+.edge:hover .edgeLine { stroke-width: 2.75; }
+
+.nodeDot {
+  fill: #fff;
+  stroke: #39739b;
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.node[data-important="true"] .nodeDot { stroke-width: 1.5; fill: #e8f2fa; }
+.node[data-highlighted="true"] .nodeDot,
+.node:focus-visible .nodeDot { stroke: #bc552d; fill: #fff4e3; stroke-width: 1.6; }
+
+.graphLabel {
+  fill: #27526e;
+  paint-order: stroke;
+  stroke: #f5f9fc;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.controls {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  gap: 3px;
+}
+
+.frame .controls button {
+  min-width: 30px;
+  padding: 3px 5px;
+  border: 1px solid #c5d6e4;
+  border-radius: 4px;
+  background: #fff;
+  color: #224b68;
+}
+
+.frame .controls button:hover { background: #e4eff7; }
+
+.legend {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 6px;
+  border: 1px solid #d4e1ea;
+  border-radius: 5px;
+  background: #fafdfff0;
+  color: #45667d;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.legend span { display: inline-flex; gap: 3px; align-items: center; }
+.mainLegend::before, .rampLegend::before {
+  content: "";
+  width: 10px;
+  border-top: 2px solid #234f76;
+}
+.rampLegend::before { border-color: #b67341; }
+.nodeLegend::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: 1px solid #39739b;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.notice {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
+
+.detail {
+  position: absolute;
+  z-index: 2;
+  inset: 8px 46px 31px auto;
+  width: min(254px, 48%);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #cddce7;
+  border-radius: 6px;
+  background: #fbfdff;
+  box-shadow: 0 3px 14px #28496525;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.detail header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 7px 9px;
+  border-bottom: 1px solid #d8e5ee;
+  background: #edf5fb;
+}
+
+.detail header h4 {
+  margin: 1px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.detail small, .detail dt { color: #557084; }
+
+.detail dl {
+  display: grid;
+  grid-template-columns: minmax(0, 74px) minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 8px 9px;
+}
+
+.detail dd { margin: 0; overflow-wrap: anywhere; }
+.detail dt { overflow-wrap: anywhere; }
+
+.frame .detail button {
+  padding: 1px 4px;
+  margin: 0 3px 2px 0;
+  border: 1px solid #cfdde8;
+  border-radius: 4px;
+  background: #f2f7fb;
+  color: #285472;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.frame .detail header button { font-size: 15px; }
+.frame .detail button:hover { background: #dcebf5; }
+
+.detail h5 {
+  margin: 0;
+  padding: 4px 9px;
+  border-block: 1px solid #d8e5ee;
+  background: #f0f6fa;
+  font-size: 11px;
+}
+
+.detail p { margin: 0; padding: 8px 9px; }
+
+@container (max-width: 490px) {
+  .header strong span { display: none; }
+  .header { gap: 3px 7px; padding: 4px 6px; }
+  .header ul { gap: 2px 5px; font-size: 10px; }
+  .toolbar { padding: 3px 5px; gap: 3px 6px; }
+  .toolbar input:not([type="checkbox"]), .toolbar select, .frame .toolbar button { min-height: 22px; padding: 2px 4px; }
+  .detail { inset: 4px 43px 21px auto; width: min(218px, 65%); }
+}
+
+@container (max-height: 170px) {
+  .controls { display: flex; right: 4px; top: 4px; }
+  .frame .controls button { min-width: 21px; padding: 1px 3px; font-size: 10px; }
+  .legend { bottom: 3px; left: 3px; font-size: 8px; padding: 2px 3px; }
+}

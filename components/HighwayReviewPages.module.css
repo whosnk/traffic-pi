@@ -1,0 +1,127 @@
+.layout {
+  display: grid;
+  gap: var(--space);
+  min-width: 0;
+  min-height: 100%;
+  font-size: 14px;
+}
+
+.tracing {
+  grid-template-rows: auto auto minmax(178px, 1.5fr) minmax(104px, .9fr) minmax(72px, .55fr);
+  --card-surface: #eaf4fc;
+  --card-heading: #d9ebfa;
+  --card-edge: #cbdeef;
+  --card-icon: #286194;
+  --card-text: #253f56;
+}
+
+.cause {
+  grid-template-rows: auto auto minmax(160px, 1.5fr) minmax(104px, .9fr) minmax(72px, .55fr);
+  --card-surface: #f2edf9;
+  --card-heading: #e8ddf5;
+  --card-edge: #dfd3ec;
+  --card-icon: #67478f;
+  --card-text: #40334e;
+}
+
+.intro h3 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.intro p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.layout h4 {
+  font-size: 16px;
+}
+
+.taskFields,
+.tracingCore,
+.pair,
+.factors {
+  display: grid;
+  gap: var(--space);
+  min-width: 0;
+}
+
+.taskFields,
+.factors {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.taskFields {
+  padding: 8px 10px 10px;
+}
+
+.taskFields h5 {
+  min-height: 29px;
+  padding-block: 4px;
+  font-size: 14px;
+}
+
+.taskValue {
+  flex: 1;
+  min-height: 29px;
+  padding: 3px 7px;
+}
+
+.taskValue select {
+  width: 100%;
+  height: 23px;
+  border: 1px solid var(--card-edge);
+  border-radius: 5px;
+  background: var(--card-surface);
+  color: var(--card-text);
+  color-scheme: light;
+}
+
+.tracingCore {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.factors {
+  grid-auto-rows: minmax(73px, 1fr);
+}
+
+@container highway (max-width: 620px) {
+  .factors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container highway (max-width: 480px) {
+  .layout {
+    grid-template-rows: auto;
+  }
+
+  .tracingCore,
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(104px, auto);
+  }
+
+  .tracingCore > :first-child {
+    min-height: 180px;
+  }
+
+  .layout > section:last-child {
+    min-height: 86px;
+  }
+}
+
+@container highway (max-width: 335px) {
+  .taskFields,
+  .factors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

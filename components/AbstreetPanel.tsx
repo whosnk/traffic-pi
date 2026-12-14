@@ -18,6 +18,7 @@ import { MitigationScenario } from "@/lib/mitigation-scenario";
 import { abstreetScenarios, abstreetUrl, sceneIdentityMatches, scenarioActionReason, scenarioSwitchReason, type AbstreetScenario } from "@/lib/traffic-scenarios";
 import { abstreetRuntime, useAbstreetRuntime } from "@/lib/abstreet-runtime";
 import { TrafficReportButton } from "./TrafficReportButton";
+import { HighwayAnalysisWorkspace } from "./HighwayAnalysisWorkspace";
 import { SimulationObjectPanel, type SelectedSimulationObject } from "./SimulationObjectPanel";
 import { LocalSumoPlaybackBar } from "./LocalSumoPlaybackBar";
 import {
@@ -67,6 +68,10 @@ type ViewState = { width: number; height: number; moving: boolean; anchor?: { x:
 
 export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId, scenarioRequestNonce, onViewResults, onInspectTwin, onTwinUpdate, showMitigation = open, agentBusy = false }: { onInspectTwin?: (twin: SumoTwinInspection) => void; onTwinUpdate?: (twin: SumoTwinInspection | null) => void; showMitigation?: boolean; open: boolean; receiving: boolean; sessionId: string | null; requestedScenarioId?: string | null; scenarioRequestNonce?: number; onViewResults: () => void; agentBusy?: boolean }) {
   const [started, setStarted] = useState(false);
+  const [standalone, setStandalone] = useState(false);
+  useEffect(() => {
+    setStandalone(new URLSearchParams(window.location.search).get("standalone") === "1");
+  }, []);
   const [error, setError] = useState("");
   const temporaryNotice = error.startsWith("治理任务进行中") || error.startsWith("当前存在未完成的治理任务");
   useEffect(() => {
@@ -82,6 +87,7 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
   const pendingStart = useRef("");
   const switching = useRef(false);
   const city = sceneConfig.category === "urban";
+  const showHighwayAnalysis = sceneConfig.category === "highway" && !standalone;
   const viewer = useRef("");
   const pending = useRef("");
   const storedTask = useCongestionTask(sessionId);
@@ -1562,36 +1568,41 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
   }, [nativeUi]);
   useEffect(() => { if (open) setStarted(true); }, [open]);
 
+  const notice = error && <div className={styles.error} role={temporaryNotice ? "status" : "alert"}><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="关闭提示">×</button></div>;
+  const standaloneUrl = abstreetUrl(sceneConfig, true) + (sessionId ? `&session=${encodeURIComponent(sessionId)}` : "");
+
   return <>
-    <section inert={!open} aria-hidden={!open} className={styles.workspace} aria-label="交通仿真工作台">
+    <section inert={!open} aria-hidden={!open} className={styles.workspace} data-highway-analysis={showHighwayAnalysis || undefined} aria-label="交通仿真工作台">
       <div className={styles.scenarioBar}>
         <div className={styles.scenarioSwitch} role="group" aria-label="交通场景切换">{abstreetScenarios.map(item => <button key={item.id} type="button" aria-pressed={runtime.scenarioId === item.id} disabled={runtime.status === "loading"} onClick={() => { if (item.id !== runtime.scenarioId) selectScene(item); }}><span aria-hidden="true">{item.category === "urban" ? "▦" : "⇄"}</span>{item.label}</button>)}</div>
-        <div className={styles.scenarioStatus}>
-          <strong>{sceneConfig.name}</strong>
-          <div className={styles.scenarioStatusLine}>
-            {mitigationStore.switchBlocked() ? <>
-              <span className={styles.mitigationStatus} role="status">{mitigationStore.recoveryRequired() ? "恢复待确认" : "治理中"}</span>
-              <button type="button" aria-label="查看治理详情" onClick={() => { if (sessionId) mitigationStore.panel(sessionId, true); if (!mitigation?.preset) onViewResults(); }}>查看</button>
-              <button type="button" aria-label="取消治理任务" onClick={cancelMitigation}>取消</button>
-              {mitigationStore.recoveryRequired() && <button type="button" disabled={agentBusy || controlBusy || runtime.status === "loading"} onClick={() => { if (window.confirm("无法确认原状态已恢复。是否丢弃当前状态并重新初始化本场景？这不是恢复原状态。")) void loadSceneRef.current(sceneConfig, false, true).catch(error => setError(String(error))); }}>重新初始化</button>}
-            </> : <span role="status">{runtime.status === "ready" ? simulation?.paused ? "已暂停" : "运行中" : runtime.status === "ended" ? "本轮演示已结束" : runtime.status === "failed" ? "加载失败" : "正在加载地图与车辆需求…"} · 批次 {runtime.runId.slice(0,8) || "准备中"}</span>}
+        {!showHighwayAnalysis && <>
+          <div className={styles.scenarioStatus}>
+            <strong>{sceneConfig.name}</strong>
+            <div className={styles.scenarioStatusLine}>
+              {mitigationStore.switchBlocked() ? <>
+                <span className={styles.mitigationStatus} role="status">{mitigationStore.recoveryRequired() ? "恢复待确认" : "治理中"}</span>
+                <button type="button" aria-label="查看治理详情" onClick={() => { if (sessionId) mitigationStore.panel(sessionId, true); if (!mitigation?.preset) onViewResults(); }}>查看</button>
+                <button type="button" aria-label="取消治理任务" onClick={cancelMitigation}>取消</button>
+                {mitigationStore.recoveryRequired() && <button type="button" disabled={agentBusy || controlBusy || runtime.status === "loading"} onClick={() => { if (window.confirm("无法确认原状态已恢复。是否丢弃当前状态并重新初始化本场景？这不是恢复原状态。")) void loadSceneRef.current(sceneConfig, false, true).catch(error => setError(String(error))); }}>重新初始化</button>}
+              </> : <span role="status">{runtime.status === "ready" ? simulation?.paused ? "已暂停" : "运行中" : runtime.status === "ended" ? "本轮演示已结束" : runtime.status === "failed" ? "加载失败" : "正在加载地图与车辆需求…"} · 批次 {runtime.runId.slice(0,8) || "准备中"}</span>}
+            </div>
           </div>
-        </div>
-        <button type="button" disabled={runtime.status === "loading"} onClick={() => selectScene(sceneConfig)}>{runtime.status === "ended" ? "重新播放当前场景" : "重新加载"}</button>
-        {city && (
-          <button
-            type="button"
-            aria-pressed={paramsDrawerOpen}
-            onClick={() => setParamsDrawerOpen((v) => !v)}
-            title="唤起 SUMO 参数调优控制台（非阻塞，不遮挡查看地图）"
-          >
-            ⚙ SUMO 参数配置
-          </button>
-        )}
-        <TrafficReportButton key={`${sessionId}:${runtime.runId}`} sessionId={sessionId} scenario={sceneConfig} runId={runtime.runId} active={open} />
+          <button type="button" disabled={runtime.status === "loading"} onClick={() => selectScene(sceneConfig)}>{runtime.status === "ended" ? "重新播放当前场景" : "重新加载"}</button>
+          {city && (
+            <button
+              type="button"
+              aria-pressed={paramsDrawerOpen}
+              onClick={() => setParamsDrawerOpen((v) => !v)}
+              title="唤起 SUMO 参数调优控制台（非阻塞，不遮挡查看地图）"
+            >
+              ⚙ SUMO 参数配置
+            </button>
+          )}
+          <TrafficReportButton key={`${sessionId}:${runtime.runId}`} sessionId={sessionId} scenario={sceneConfig} runId={runtime.runId} active={open} />
+        </>}
       </div>
-      <div ref={viewport} className={styles.viewport}>
-        {error && <div className={styles.error} role={temporaryNotice ? "status" : "alert"}><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="关闭提示">×</button></div>}
+      <div ref={viewport} className={styles.viewport} inert={showHighwayAnalysis} aria-hidden={showHighwayAnalysis || undefined}>
+        {!showHighwayAnalysis && notice}
         {runtime.status === "failed" && <div className={styles.loadNotice} role="alert"><strong>场景加载失败</strong><p>{runtime.error}</p><button type="button" onClick={() => selectScene(sceneConfig)}>重试</button><button type="button" onClick={() => selectScene(abstreetScenarios[0])}>重新加载城市交通</button></div>}
         {runtime.status === "failed" && sceneConfig.snapshot && !fullInitialization && <button type="button" className={styles.fullInitialization} onClick={()=>{setFullInitialization(true);void loadSceneRef.current(sceneConfig).catch(error=>setError(String(error)));}}>使用较慢的完整初始化（仍从08:00开始）</button>}
         {started && !!runtime.runId && resourceRun === runtime.runId && runtime.status !== "failed" && <iframe key={runtime.runId} title="本地交通仿真" src={simulationUrl} allow="fullscreen" style={{ visibility:bridgeReady?"visible":"hidden", width: size.width / scale, height: size.height / scale, transform: `scale(${scale})`, transformOrigin: "top left" }} />}
@@ -1781,13 +1792,18 @@ export function AbstreetPanel({ open, receiving, sessionId, requestedScenarioId,
           </>}
         </div>
         <div className={styles.moreActions}>
-          <a href={abstreetUrl(sceneConfig, true)+(sessionId?`&session=${encodeURIComponent(sessionId)}`:"")} target="_blank" rel="noopener noreferrer">独立打开</a>
+          <a href={standaloneUrl} target="_blank" rel="noopener noreferrer">独立打开</a>
           <button type="button" onClick={async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { setError("当前浏览器无法切换全屏，可使用独立打开。"); } }}>切换全屏</button>
         </div>
       </div>
-      <footer className={styles.footer}><span>{city ? "轻量需求 · 80,004人 / 160,008行程 · 30%人员完整行程链 · 种子42 · 公交计划不变" : "Traffic Pi 合成路网与需求 · A/B Street v0.3.49 · 车辆供给至 08:32"}</span><span>无任务时离开自动暂停 · 返回恢复</span></footer>
+      {showHighwayAnalysis && <HighwayAnalysisWorkspace notice={notice} />}
+      <footer className={styles.footer}>
+        <span>{city ? "轻量需求 · 80,004人 / 160,008行程 · 30%人员完整行程链 · 种子42 · 公交计划不变" : "Traffic Pi 合成路网与需求 · A/B Street v0.3.49 · 车辆供给至 08:32"}</span>
+        {showHighwayAnalysis && <a className={styles.standaloneLink} href={standaloneUrl} target="_blank" rel="noopener noreferrer">独立打开仿真</a>}
+        <span>无任务时离开自动暂停 · 返回恢复</span>
+      </footer>
     </section>
-    {open && selectedObject && !mitigationBusy && (
+    {open && !showHighwayAnalysis && selectedObject && !mitigationBusy && (
       <SimulationObjectPanel
         object={selectedObject}
         request={objectRequest}

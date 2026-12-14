@@ -1,0 +1,157 @@
+﻿way_id,source_node_id,target_node_id,geometry_length_m,data_source,highway,ref,name,oneway,lanes,maxspeed,bridge,layer,turn:lanes,maxspeed:lanes,destination,destination:ref,construction,proposed,missing_core_tags
+225771019,2345253945,2345253942,102.9,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771020,2345253911,2345253928,65.7,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771021,2345253926,2345253906,66.9,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771023,2345253944,679120564,102.4,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771024,2345262595,2345262585,2979.8,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771025,2345253928,2345253944,1367.5,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771026,2345253942,2345253926,1366.9,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771028,679120564,679120568,1125.1,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771029,2345253950,2345253945,1123.9,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771031,2345253892,2345253802,421.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225771032,2345253796,2345253742,614.5,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225771033,4723452977,2345253867,417.4,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225771034,2345253864,4723452980,427.8,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225771035,2345253821,2345253813,215.6,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+225771036,2345253810,2345253818,215.7,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+225771037,2345253738,2345253821,549.6,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225771038,2345253818,2345253789,569.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225771040,2345253855,2345253844,51.3,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225771041,2345253845,2345253863,44.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225771825,679120555,2345262596,2989.6,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771826,2345262583,679120555,47.6,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771827,2345262585,2345262584,52.6,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771828,621223044,2345262581,63.9,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771829,2345304523,679120529,451.3,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771830,2345262582,679120553,64.7,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771831,621223028,2345304522,450.2,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225771832,2345262584,621223044,315.8,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771833,679120553,2345262583,309.1,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771834,2345304522,11883468843,1899.1,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771835,679120529,12770917950,1244.9,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225771836,12770917951,621223028,1267.4,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225773416,11883468842,2345304523,1913.7,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225773417,679120559,679120521,511.6,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225773418,621223023,2345282903,515.2,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+225773419,2345282903,12770809911,2699.7,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+225773421,2345282789,4719805561,401.7,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225773422,2345282835,621223008,587.2,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225773424,2345282877,2345282865,216.2,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+225773425,2345282862,2345282874,213.9,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+225773426,2345282874,679120557,544.8,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225773427,2345282902,4719805563,585.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225773428,679120489,2345282877,610.5,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225773429,2345282865,2345282840,115.9,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225773430,2345282791,2345282801,44.7,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225773431,2345282775,2345282789,49.8,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+225775654,12770809912,679120559,2705.4,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+478779855,4719805562,2345282791,394.6,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+478779857,2345282820,4719805562,16.8,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+478779858,4719805564,2345282862,213.2,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+478779859,2345282816,4719805564,16.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+479201584,4723452979,2345253810,189.8,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+479201585,4723452980,4723452979,31.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+479201586,4723452978,4723452977,31.4,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+479201587,2345253813,4723452978,190.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+636778917,6004376801,12770917993,440.1,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+821908414,7674265667,7674294588,1842.5,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+821908416,7674294589,7674294600,1186.0,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+821908417,7674294587,7674265675,1848.3,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+821908420,6004376676,7674294591,1176.7,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+821908421,7674294600,7674294602,576.3,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+821908422,12770917994,13984969566,1047.6,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+821908423,7674294603,6004376676,571.5,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+963666584,6004376870,7674265667,593.4,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+963666585,7674265675,6004376825,599.4,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+963666586,6004376825,8913937483,62.1,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+963666587,8913937482,6004376870,61.1,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1019089105,9399791535,679120569,1194.8,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+1019089106,679120568,9399791535,64.6,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+1019089107,621223061,9399791536,1191.9,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+1019089108,9399791536,2345253950,67.0,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+1019089112,2345253906,9399791576,936.7,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+1019089113,9399791576,2345262595,64.9,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+1019089114,9399791577,2345253911,940.9,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+1019089115,2345262596,9399791577,63.0,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+1046775524,9625913412,8913937482,1050.3,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1046775525,8913937483,9625913411,1059.4,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1176383755,12536479506,9320004042,2942.4,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1176383756,13372437403,12536479507,2920.6,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1189688968,7674294590,7674294587,520.7,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1189688969,7674294588,6004376683,514.9,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1189688970,7674294591,7674294590,160.6,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1189688971,6004376683,7674294589,160.9,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1280149284,9290376377,621223023,1058.9,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+1280149285,11883468843,9290376377,47.8,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+1280149286,9290376376,11883468842,49.4,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+1280149287,679120521,9290376376,1057.3,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+1293068468,4719805561,2345282816,15.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1293068469,4719805563,2345282820,15.6,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1293068470,2345282791,9891733846,43.2,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1293068471,2345282795,2345282789,41.7,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995027,12395285676,12395285672,374.5,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995028,12841440121,12395312110,302.5,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1339995029,12395285695,13372437469,589.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995030,9290376345,679120545,1002.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995031,12395312107,12395285699,1501.9,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995032,13984969577,12395312114,528.9,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995033,12395312131,12841440112,1281.6,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995034,12395312137,12395312138,739.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995035,12395312150,13372437480,1187.3,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995036,12395312165,9290376345,1054.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1339995133,621223038,12395312131,771.8,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1340515108,12395312110,12395312109,227.9,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1354665915,12536479509,12536479506,894.9,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1354665916,12536479507,12536479508,908.6,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1379176356,12770917931,7674294603,1517.9,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1379176357,7674294602,12770917932,1522.5,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1379176358,12770917932,12770917933,149.0,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1379176359,12770917934,12770917931,142.1,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1379176363,9290376363,2345262582,1188.8,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+1379176364,2345262581,9290376362,1189.0,openstreetmap,motorway,G15,沈海高速,yes,3,,,,,,,,,,maxspeed
+1379176365,12770917950,9290376363,67.8,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+1379176366,9290376362,12770917951,68.0,openstreetmap,motorway,G15,沈海高速,yes,3,,yes,1,,,,,,,maxspeed
+1379176381,8913937502,12770917934,426.6,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1379176382,12770917933,8913937503,399.4,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1379176383,12770917993,8913937502,89.3,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1379176384,8913937503,12770917994,78.8,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1387163859,12395312131,12395312135,426.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1387163860,12395312135,12395312137,357.7,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1387163861,12395312174,12395312172,402.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1387163862,12841440114,12395312165,294.8,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1387163864,12395285680,6004376801,571.9,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1387163865,12395312114,12395312110,173.2,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1387163866,12395285679,12841440121,438.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1387163867,12841440122,10836464590,990.6,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1387163868,6004376828,12841440123,987.9,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1387163869,12395285698,12395285695,87.3,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1458118376,13372437475,13372437404,1907.7,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1458118377,9320004041,13372437474,1901.1,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1458118378,9320004042,9320004041,81.9,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1458118379,13372437404,13372437403,80.9,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1458118380,12395285676,12841440114,283.7,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1458118381,12395312109,13372437418,288.7,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1458118388,9320004037,12841440122,566.3,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1458118389,13372437474,9320004037,85.4,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1458118390,12841440123,13372437481,565.2,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1458118391,13372437481,13372437475,81.3,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1458118392,13372437482,9320004034,260.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1458118393,13372437480,13372437482,80.7,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1472913851,13684280758,14124400743,7921.3,openstreetmap,construction,S226,226省道,,,,,,,,,,primary,,oneway lanes maxspeed
+1517141158,2524130626,13684280758,7470.6,openstreetmap,construction,S226,226省道,,,,,,,,,,primary,,oneway lanes maxspeed
+1534813725,12395312172,12395285676,101.7,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1534813726,10836464590,13984969567,77.2,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1534813727,13984969567,12395285680,91.8,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1534813728,13984969566,13984969540,91.8,openstreetmap,motorway,S19,通锡高速,yes,,,yes,1,,,,,,,lanes maxspeed
+1534813729,13984969540,6004376828,58.3,openstreetmap,motorway,S19,通锡高速,yes,,,,,,,,,,,lanes maxspeed
+1534813730,13984969568,6004376801,542.5,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1534813731,12841440112,13984969568,89.2,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1534813732,13372437419,9290376360,588.1,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1534813733,13372437469,13372437419,51.9,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1534813734,12395312151,13372437427,198.7,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1534813735,13372437427,13984969577,49.3,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1534813736,6004390553,13372437428,655.3,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1534813737,13372437428,12395312150,49.1,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1534813738,13372437420,12395285685,185.0,openstreetmap,motorway_link,,,yes,,,,,,,,,,,lanes maxspeed
+1534813739,12395285672,13372437420,74.3,openstreetmap,motorway_link,,,yes,,,yes,1,,,,,,,lanes maxspeed
+1553613310,14134908926,14134908925,9727.7,openstreetmap,proposed,S526,,,,,,,,,,,,,oneway lanes maxspeed

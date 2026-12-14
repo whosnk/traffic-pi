@@ -1,0 +1,1747 @@
+[
+  {
+    "road_segment_id": "xinlian:1176383755",
+    "gis_feature_id": "osm:way:1176383755",
+    "sumo_edge_id": "1176383755",
+    "topology_edge_id": "1176383755",
+    "osm_way_id": "1176383755",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1176383756",
+    "gis_feature_id": "osm:way:1176383756",
+    "sumo_edge_id": "1176383756",
+    "topology_edge_id": "1176383756",
+    "osm_way_id": "1176383756",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995027",
+    "gis_feature_id": "osm:way:1339995027",
+    "sumo_edge_id": "1339995027",
+    "topology_edge_id": "1339995027",
+    "osm_way_id": "1339995027",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995028",
+    "gis_feature_id": "osm:way:1339995028",
+    "sumo_edge_id": "1339995028",
+    "topology_edge_id": "1339995028",
+    "osm_way_id": "1339995028",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995029",
+    "gis_feature_id": "osm:way:1339995029",
+    "sumo_edge_id": "1339995029",
+    "topology_edge_id": "1339995029",
+    "osm_way_id": "1339995029",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995030",
+    "gis_feature_id": "osm:way:1339995030",
+    "sumo_edge_id": "1339995030",
+    "topology_edge_id": "1339995030",
+    "osm_way_id": "1339995030",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995031#0",
+    "gis_feature_id": "osm:way:1339995031",
+    "sumo_edge_id": "1339995031#0",
+    "topology_edge_id": "1339995031#0",
+    "osm_way_id": "1339995031",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995031#1",
+    "gis_feature_id": "osm:way:1339995031",
+    "sumo_edge_id": "1339995031#1",
+    "topology_edge_id": "1339995031#1",
+    "osm_way_id": "1339995031",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995032",
+    "gis_feature_id": "osm:way:1339995032",
+    "sumo_edge_id": "1339995032",
+    "topology_edge_id": "1339995032",
+    "osm_way_id": "1339995032",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995033#0",
+    "gis_feature_id": "osm:way:1339995033",
+    "sumo_edge_id": "1339995033#0",
+    "topology_edge_id": "1339995033#0",
+    "osm_way_id": "1339995033",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995033#1",
+    "gis_feature_id": "osm:way:1339995033",
+    "sumo_edge_id": "1339995033#1",
+    "topology_edge_id": "1339995033#1",
+    "osm_way_id": "1339995033",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995034",
+    "gis_feature_id": "osm:way:1339995034",
+    "sumo_edge_id": "1339995034",
+    "topology_edge_id": "1339995034",
+    "osm_way_id": "1339995034",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995035#0",
+    "gis_feature_id": "osm:way:1339995035",
+    "sumo_edge_id": "1339995035#0",
+    "topology_edge_id": "1339995035#0",
+    "osm_way_id": "1339995035",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995035#1",
+    "gis_feature_id": "osm:way:1339995035",
+    "sumo_edge_id": "1339995035#1",
+    "topology_edge_id": "1339995035#1",
+    "osm_way_id": "1339995035",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995036#0",
+    "gis_feature_id": "osm:way:1339995036",
+    "sumo_edge_id": "1339995036#0",
+    "topology_edge_id": "1339995036#0",
+    "osm_way_id": "1339995036",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995036#1",
+    "gis_feature_id": "osm:way:1339995036",
+    "sumo_edge_id": "1339995036#1",
+    "topology_edge_id": "1339995036#1",
+    "osm_way_id": "1339995036",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1339995133",
+    "gis_feature_id": "osm:way:1339995133",
+    "sumo_edge_id": "1339995133",
+    "topology_edge_id": "1339995133",
+    "osm_way_id": "1339995133",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1340515108#0",
+    "gis_feature_id": "osm:way:1340515108",
+    "sumo_edge_id": "1340515108#0",
+    "topology_edge_id": "1340515108#0",
+    "osm_way_id": "1340515108",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1340515108#1",
+    "gis_feature_id": "osm:way:1340515108",
+    "sumo_edge_id": "1340515108#1",
+    "topology_edge_id": "1340515108#1",
+    "osm_way_id": "1340515108",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176356",
+    "gis_feature_id": "osm:way:1379176356",
+    "sumo_edge_id": "1379176356",
+    "topology_edge_id": "1379176356",
+    "osm_way_id": "1379176356",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176357",
+    "gis_feature_id": "osm:way:1379176357",
+    "sumo_edge_id": "1379176357",
+    "topology_edge_id": "1379176357",
+    "osm_way_id": "1379176357",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176358",
+    "gis_feature_id": "osm:way:1379176358",
+    "sumo_edge_id": "1379176358",
+    "topology_edge_id": "1379176358",
+    "osm_way_id": "1379176358",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176359",
+    "gis_feature_id": "osm:way:1379176359",
+    "sumo_edge_id": "1379176359",
+    "topology_edge_id": "1379176359",
+    "osm_way_id": "1379176359",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176363#0",
+    "gis_feature_id": "osm:way:1379176363",
+    "sumo_edge_id": "1379176363#0",
+    "topology_edge_id": "1379176363#0",
+    "osm_way_id": "1379176363",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176363#1",
+    "gis_feature_id": "osm:way:1379176363",
+    "sumo_edge_id": "1379176363#1",
+    "topology_edge_id": "1379176363#1",
+    "osm_way_id": "1379176363",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176364#0",
+    "gis_feature_id": "osm:way:1379176364",
+    "sumo_edge_id": "1379176364#0",
+    "topology_edge_id": "1379176364#0",
+    "osm_way_id": "1379176364",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176364#1",
+    "gis_feature_id": "osm:way:1379176364",
+    "sumo_edge_id": "1379176364#1",
+    "topology_edge_id": "1379176364#1",
+    "osm_way_id": "1379176364",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176365",
+    "gis_feature_id": "osm:way:1379176365",
+    "sumo_edge_id": "1379176365",
+    "topology_edge_id": "1379176365",
+    "osm_way_id": "1379176365",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176366",
+    "gis_feature_id": "osm:way:1379176366",
+    "sumo_edge_id": "1379176366",
+    "topology_edge_id": "1379176366",
+    "osm_way_id": "1379176366",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176381",
+    "gis_feature_id": "osm:way:1379176381",
+    "sumo_edge_id": "1379176381",
+    "topology_edge_id": "1379176381",
+    "osm_way_id": "1379176381",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176382",
+    "gis_feature_id": "osm:way:1379176382",
+    "sumo_edge_id": "1379176382",
+    "topology_edge_id": "1379176382",
+    "osm_way_id": "1379176382",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176383",
+    "gis_feature_id": "osm:way:1379176383",
+    "sumo_edge_id": "1379176383",
+    "topology_edge_id": "1379176383",
+    "osm_way_id": "1379176383",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1379176384",
+    "gis_feature_id": "osm:way:1379176384",
+    "sumo_edge_id": "1379176384",
+    "topology_edge_id": "1379176384",
+    "osm_way_id": "1379176384",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163859",
+    "gis_feature_id": "osm:way:1387163859",
+    "sumo_edge_id": "1387163859",
+    "topology_edge_id": "1387163859",
+    "osm_way_id": "1387163859",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163860",
+    "gis_feature_id": "osm:way:1387163860",
+    "sumo_edge_id": "1387163860",
+    "topology_edge_id": "1387163860",
+    "osm_way_id": "1387163860",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163861",
+    "gis_feature_id": "osm:way:1387163861",
+    "sumo_edge_id": "1387163861",
+    "topology_edge_id": "1387163861",
+    "osm_way_id": "1387163861",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163862",
+    "gis_feature_id": "osm:way:1387163862",
+    "sumo_edge_id": "1387163862",
+    "topology_edge_id": "1387163862",
+    "osm_way_id": "1387163862",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163864",
+    "gis_feature_id": "osm:way:1387163864",
+    "sumo_edge_id": "1387163864",
+    "topology_edge_id": "1387163864",
+    "osm_way_id": "1387163864",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163865",
+    "gis_feature_id": "osm:way:1387163865",
+    "sumo_edge_id": "1387163865",
+    "topology_edge_id": "1387163865",
+    "osm_way_id": "1387163865",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163866",
+    "gis_feature_id": "osm:way:1387163866",
+    "sumo_edge_id": "1387163866",
+    "topology_edge_id": "1387163866",
+    "osm_way_id": "1387163866",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163867",
+    "gis_feature_id": "osm:way:1387163867",
+    "sumo_edge_id": "1387163867",
+    "topology_edge_id": "1387163867",
+    "osm_way_id": "1387163867",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "simulation_assumption",
+        "parameter": "S19_crossing.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_crossing.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163868",
+    "gis_feature_id": "osm:way:1387163868",
+    "sumo_edge_id": "1387163868",
+    "topology_edge_id": "1387163868",
+    "osm_way_id": "1387163868",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "simulation_assumption",
+        "parameter": "S19_crossing.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_crossing.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1387163869",
+    "gis_feature_id": "osm:way:1387163869",
+    "sumo_edge_id": "1387163869",
+    "topology_edge_id": "1387163869",
+    "osm_way_id": "1387163869",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118376#0",
+    "gis_feature_id": "osm:way:1458118376",
+    "sumo_edge_id": "1458118376#0",
+    "topology_edge_id": "1458118376#0",
+    "osm_way_id": "1458118376",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118376#1",
+    "gis_feature_id": "osm:way:1458118376",
+    "sumo_edge_id": "1458118376#1",
+    "topology_edge_id": "1458118376#1",
+    "osm_way_id": "1458118376",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118377",
+    "gis_feature_id": "osm:way:1458118377",
+    "sumo_edge_id": "1458118377",
+    "topology_edge_id": "1458118377",
+    "osm_way_id": "1458118377",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118378",
+    "gis_feature_id": "osm:way:1458118378",
+    "sumo_edge_id": "1458118378",
+    "topology_edge_id": "1458118378",
+    "osm_way_id": "1458118378",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118379",
+    "gis_feature_id": "osm:way:1458118379",
+    "sumo_edge_id": "1458118379",
+    "topology_edge_id": "1458118379",
+    "osm_way_id": "1458118379",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118380",
+    "gis_feature_id": "osm:way:1458118380",
+    "sumo_edge_id": "1458118380",
+    "topology_edge_id": "1458118380",
+    "osm_way_id": "1458118380",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118381",
+    "gis_feature_id": "osm:way:1458118381",
+    "sumo_edge_id": "1458118381",
+    "topology_edge_id": "1458118381",
+    "osm_way_id": "1458118381",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118388#0",
+    "gis_feature_id": "osm:way:1458118388",
+    "sumo_edge_id": "1458118388#0",
+    "topology_edge_id": "1458118388#0",
+    "osm_way_id": "1458118388",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118388#1",
+    "gis_feature_id": "osm:way:1458118388",
+    "sumo_edge_id": "1458118388#1",
+    "topology_edge_id": "1458118388#1",
+    "osm_way_id": "1458118388",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118389",
+    "gis_feature_id": "osm:way:1458118389",
+    "sumo_edge_id": "1458118389",
+    "topology_edge_id": "1458118389",
+    "osm_way_id": "1458118389",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118390",
+    "gis_feature_id": "osm:way:1458118390",
+    "sumo_edge_id": "1458118390",
+    "topology_edge_id": "1458118390",
+    "osm_way_id": "1458118390",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118391",
+    "gis_feature_id": "osm:way:1458118391",
+    "sumo_edge_id": "1458118391",
+    "topology_edge_id": "1458118391",
+    "osm_way_id": "1458118391",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 3,
+        "source": "public_design",
+        "parameter": "S19_east.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_east.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118392",
+    "gis_feature_id": "osm:way:1458118392",
+    "sumo_edge_id": "1458118392",
+    "topology_edge_id": "1458118392",
+    "osm_way_id": "1458118392",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1458118393",
+    "gis_feature_id": "osm:way:1458118393",
+    "sumo_edge_id": "1458118393",
+    "topology_edge_id": "1458118393",
+    "osm_way_id": "1458118393",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813725",
+    "gis_feature_id": "osm:way:1534813725",
+    "sumo_edge_id": "1534813725",
+    "topology_edge_id": "1534813725",
+    "osm_way_id": "1534813725",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813726",
+    "gis_feature_id": "osm:way:1534813726",
+    "sumo_edge_id": "1534813726",
+    "topology_edge_id": "1534813726",
+    "osm_way_id": "1534813726",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813727",
+    "gis_feature_id": "osm:way:1534813727",
+    "sumo_edge_id": "1534813727",
+    "topology_edge_id": "1534813727",
+    "osm_way_id": "1534813727",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813728",
+    "gis_feature_id": "osm:way:1534813728",
+    "sumo_edge_id": "1534813728",
+    "topology_edge_id": "1534813728",
+    "osm_way_id": "1534813728",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813729",
+    "gis_feature_id": "osm:way:1534813729",
+    "sumo_edge_id": "1534813729",
+    "topology_edge_id": "1534813729",
+    "osm_way_id": "1534813729",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813730",
+    "gis_feature_id": "osm:way:1534813730",
+    "sumo_edge_id": "1534813730",
+    "topology_edge_id": "1534813730",
+    "osm_way_id": "1534813730",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813731",
+    "gis_feature_id": "osm:way:1534813731",
+    "sumo_edge_id": "1534813731",
+    "topology_edge_id": "1534813731",
+    "osm_way_id": "1534813731",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813732#0",
+    "gis_feature_id": "osm:way:1534813732",
+    "sumo_edge_id": "1534813732#0",
+    "topology_edge_id": "1534813732#0",
+    "osm_way_id": "1534813732",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813732#1",
+    "gis_feature_id": "osm:way:1534813732",
+    "sumo_edge_id": "1534813732#1",
+    "topology_edge_id": "1534813732#1",
+    "osm_way_id": "1534813732",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813733",
+    "gis_feature_id": "osm:way:1534813733",
+    "sumo_edge_id": "1534813733",
+    "topology_edge_id": "1534813733",
+    "osm_way_id": "1534813733",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813734",
+    "gis_feature_id": "osm:way:1534813734",
+    "sumo_edge_id": "1534813734",
+    "topology_edge_id": "1534813734",
+    "osm_way_id": "1534813734",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813735",
+    "gis_feature_id": "osm:way:1534813735",
+    "sumo_edge_id": "1534813735",
+    "topology_edge_id": "1534813735",
+    "osm_way_id": "1534813735",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813736#0",
+    "gis_feature_id": "osm:way:1534813736",
+    "sumo_edge_id": "1534813736#0",
+    "topology_edge_id": "1534813736#0",
+    "osm_way_id": "1534813736",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813736#1",
+    "gis_feature_id": "osm:way:1534813736",
+    "sumo_edge_id": "1534813736#1",
+    "topology_edge_id": "1534813736#1",
+    "osm_way_id": "1534813736",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813737",
+    "gis_feature_id": "osm:way:1534813737",
+    "sumo_edge_id": "1534813737",
+    "topology_edge_id": "1534813737",
+    "osm_way_id": "1534813737",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813738",
+    "gis_feature_id": "osm:way:1534813738",
+    "sumo_edge_id": "1534813738",
+    "topology_edge_id": "1534813738",
+    "osm_way_id": "1534813738",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:1534813739",
+    "gis_feature_id": "osm:way:1534813739",
+    "sumo_edge_id": "1534813739",
+    "topology_edge_id": "1534813739",
+    "osm_way_id": "1534813739",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 1,
+        "source": "simulation_assumption",
+        "parameter": "ramp.lanes"
+      },
+      "maxspeed": {
+        "value": 60,
+        "source": "simulation_assumption",
+        "parameter": "ramp.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771024#0",
+    "gis_feature_id": "osm:way:225771024",
+    "sumo_edge_id": "225771024#0",
+    "topology_edge_id": "225771024#0",
+    "osm_way_id": "225771024",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771024#1",
+    "gis_feature_id": "osm:way:225771024",
+    "sumo_edge_id": "225771024#1",
+    "topology_edge_id": "225771024#1",
+    "osm_way_id": "225771024",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771825#0",
+    "gis_feature_id": "osm:way:225771825",
+    "sumo_edge_id": "225771825#0",
+    "topology_edge_id": "225771825#0",
+    "osm_way_id": "225771825",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771825#1",
+    "gis_feature_id": "osm:way:225771825",
+    "sumo_edge_id": "225771825#1",
+    "topology_edge_id": "225771825#1",
+    "osm_way_id": "225771825",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771826",
+    "gis_feature_id": "osm:way:225771826",
+    "sumo_edge_id": "225771826",
+    "topology_edge_id": "225771826",
+    "osm_way_id": "225771826",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771827",
+    "gis_feature_id": "osm:way:225771827",
+    "sumo_edge_id": "225771827",
+    "topology_edge_id": "225771827",
+    "osm_way_id": "225771827",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771828",
+    "gis_feature_id": "osm:way:225771828",
+    "sumo_edge_id": "225771828",
+    "topology_edge_id": "225771828",
+    "osm_way_id": "225771828",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771829",
+    "gis_feature_id": "osm:way:225771829",
+    "sumo_edge_id": "225771829",
+    "topology_edge_id": "225771829",
+    "osm_way_id": "225771829",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771830",
+    "gis_feature_id": "osm:way:225771830",
+    "sumo_edge_id": "225771830",
+    "topology_edge_id": "225771830",
+    "osm_way_id": "225771830",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771831",
+    "gis_feature_id": "osm:way:225771831",
+    "sumo_edge_id": "225771831",
+    "topology_edge_id": "225771831",
+    "osm_way_id": "225771831",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771832",
+    "gis_feature_id": "osm:way:225771832",
+    "sumo_edge_id": "225771832",
+    "topology_edge_id": "225771832",
+    "osm_way_id": "225771832",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771833",
+    "gis_feature_id": "osm:way:225771833",
+    "sumo_edge_id": "225771833",
+    "topology_edge_id": "225771833",
+    "osm_way_id": "225771833",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771834",
+    "gis_feature_id": "osm:way:225771834",
+    "sumo_edge_id": "225771834",
+    "topology_edge_id": "225771834",
+    "osm_way_id": "225771834",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771835",
+    "gis_feature_id": "osm:way:225771835",
+    "sumo_edge_id": "225771835",
+    "topology_edge_id": "225771835",
+    "osm_way_id": "225771835",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225771836",
+    "gis_feature_id": "osm:way:225771836",
+    "sumo_edge_id": "225771836",
+    "topology_edge_id": "225771836",
+    "osm_way_id": "225771836",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:225773416",
+    "gis_feature_id": "osm:way:225773416",
+    "sumo_edge_id": "225773416",
+    "topology_edge_id": "225773416",
+    "osm_way_id": "225773416",
+    "attribute_provenance": {
+      "lanes": {
+        "value": "3",
+        "source": "osm"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "G15.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:636778917",
+    "gis_feature_id": "osm:way:636778917",
+    "sumo_edge_id": "636778917",
+    "topology_edge_id": "636778917",
+    "osm_way_id": "636778917",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:821908422#0",
+    "gis_feature_id": "osm:way:821908422",
+    "sumo_edge_id": "821908422#0",
+    "topology_edge_id": "821908422#0",
+    "osm_way_id": "821908422",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  },
+  {
+    "road_segment_id": "xinlian:821908422#1",
+    "gis_feature_id": "osm:way:821908422",
+    "sumo_edge_id": "821908422#1",
+    "topology_edge_id": "821908422#1",
+    "osm_way_id": "821908422",
+    "attribute_provenance": {
+      "lanes": {
+        "value": 2,
+        "source": "public_design",
+        "parameter": "S19_west.lanes"
+      },
+      "maxspeed": {
+        "value": 120,
+        "source": "simulation_assumption",
+        "parameter": "S19_west.maxspeed"
+      }
+    }
+  }
+]

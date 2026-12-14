@@ -1,0 +1,35 @@
+{
+  "gis": {
+    "epsg": 4326,
+    "axis_order": [
+      "longitude",
+      "latitude"
+    ],
+    "unit": "degree"
+  },
+  "sumo": {
+    "projected_epsg": 32651,
+    "axis_order": [
+      "x_easting",
+      "y_northing"
+    ],
+    "unit": "m",
+    "offset_applied_to_projected_xy": [
+      -291390.49,
+      -3563663.01
+    ],
+    "xy_to_utm": "Subtract the corresponding netOffset component from SUMO x and y.",
+    "location": {
+      "netOffset": "-291390.49,-3563663.01",
+      "convBoundary": "0.00,0.00,5991.87,5748.44",
+      "origBoundary": "120.786815,32.190992,120.849774,32.242190",
+      "projParameter": "+proj=utm +zone=51 +ellps=WGS84 +datum=WGS84 +units=m +no_defs"
+    }
+  },
+  "edge_units": {
+    "length": "m",
+    "speed_limit": "m/s",
+    "lane_count": "count"
+  },
+  "scope": "External junctions and road edges; internal turning lanes remain in SUMO net.xml."
+}

@@ -53,11 +53,11 @@ export const HERO_AGENT_CARDS: readonly HeroAgent[] = [
     quickAction: { label: "直接溯源重庆拥堵", target: { ...urbanTarget, prefillPrompt: "/skill:traffic-congestion 请先检测重庆渝中半岛当前拥堵道路，并对首位拥堵点启动 SUMO 拥堵溯源与缓解方案推演。" } },
   },
   {
-    id: "highway-agent", title: "高速交通推演智能体", status: "beta", statusLabel: "演示已接入", icon: "highway", domain: "高速通道",
-    tagline: "观察高速主线与立交匝道的微观车流，跟踪车辆汇入与交织。",
-    highlights: ["双向三车道", "主线与匝道", "多倍速观察"],
-    primaryAction: { label: "进入高速工作台", target: highwayTarget },
-    quickAction: { label: "查看高速运行状态", target: { ...highwayTarget, prefillPrompt: "请读取当前典型高速演示场景的运行状态与仿真时间，并简要说明当前高速主线与匝道演示支持哪些交互观察操作。" } },
+    id: "highway-agent", title: "高速公路拥堵研判智能体", status: "beta", statusLabel: "分析功能待上线", icon: "highway", domain: "高速公路智能分析",
+    tagline: "面向高速公路运行监测与拥堵研判，融合交通运行数据与智能分析技术，实现拥堵事件识别、源头定位、传播分析及成因诊断。",
+    highlights: ["拥堵事件监测", "拥堵溯源分析", "多因素成因分析"],
+    primaryAction: { label: "进入分析工作台", target: highwayTarget },
+    quickAction: { label: "查看分析能力", target: { ...highwayTarget, prefillPrompt: "请读取当前典型高速演示场景的运行状态与仿真时间，并简要说明当前高速主线与匝道演示支持哪些交互观察操作。" } },
   },
 ];
 

@@ -1,0 +1,22 @@
+﻿path,size_bytes,sha256,purpose
+data/highway/xinlian/audit/checks.json,25678,e0746772fa555624f6d7d9b9bb443b1efb5a486fed53800b8f5ee0d01fc591ae,Previous raw OSM quality audit
+data/highway/xinlian/audit/inspect_network.py,14344,0691e819d4734fabc465332f156cd9797ae89188207956c764d3ebbe4342c755,Previous OSM quality audit program
+data/highway/xinlian/audit/link-connections.csv,5139,c8be4e42154a65e37d0733caa84e34ad685952ebde943fd4b1e1fc014ec9b125,Previous inventory of OSM connector topology
+data/highway/xinlian/audit/missing-attributes.csv,8323,d0112d05a841472f89986f6694558286455df232ee33f3de2d751221607215a7,Previous inventory of missing OSM tags
+data/highway/xinlian/audit/sumo-network-checks.json,3773,62f19deb719168e472dc5c9b4b3b738539376d9bff57b647299b3e929f4dfd6b,Previous-stage network build verification
+data/highway/xinlian/audit/way-attributes.csv,16624,66cc0ebd82dc1a3f4b3407c5f9cd2be270e8462f4224cc3cd2de2f94670adfc4,Previous-stage raw OSM way attributes
+data/highway/xinlian/audit/xinlian-sumo-gui-detail.png,23362,3835523616a2aa20739a2f35d037ce6d2298cb972db097e285db9b24b3c1d100,Previous-stage interchange detail
+data/highway/xinlian/audit/xinlian-sumo-gui.png,13073,94a1a426c1e0e556f2c3f95fba91fd4ead4bc10315db2edfafb579f17f945080,Previous-stage network overview
+data/highway/xinlian/gis/roads.geojson,86303,0bd3fe421e646334579f10a6a53be2cb3f4bd04e0aa896e5e15a885c4c57283d,Clipped OSM road geometry and raw attributes
+data/highway/xinlian/mapping/road_mapping.json,46333,be3aae888d3b9e41f3f2a53d478c463186a5335e8c9cceb0285647f23d653a47,Source GIS to SUMO and topology mapping with provenance
+data/highway/xinlian/osm/raw/xinlian-20261211.osm,117667,5e29cf61aed39637178035f6c2784c0cea30958a2e3ac307b9df75a3566e790c,Original Overpass OSM snapshot
+data/highway/xinlian/sumo/build_network.py,14404,e2606848a80052c365e999c5bbd76d3e14223e7bd6acbb1d3372d0299cf2f2f7,Previous-stage network build and export program
+data/highway/xinlian/sumo/capture_gui.py,1766,ebbaa2b8992edf2f55d6535c8afc7eadebf0fa72524d778221128ca906be9583,Previous-stage GUI screenshot program
+data/highway/xinlian/sumo/parameters.json,2247,7f835905feefc0befcf37c7fdd10a9274db27f41a169a197537956d7b896054f,Design references and modeling assumptions
+data/highway/xinlian/sumo/xinlian-import.osm.xml,58750,bfdf6597c5cfe54d54a18cf3c4400f154fa5b06a109ac87a18dee27bf0a8fdc0,Clipped and parameterized netconvert input
+data/highway/xinlian/sumo/xinlian.net.xml,209930,3c95a39a430de909471a1e28a62db5cffc3bbf37081bb99c527539fb135f5197,Released SUMO network and internal lane connections
+data/highway/xinlian/sumo/xinlian.netccfg,525,d1555013a846d4c0cac91b9b06ce32d75986cfcb593a635a74c5153d2f4809ab,Previous-stage netconvert settings
+data/highway/xinlian/sumo/xinlian.sumocfg,279,62d446c3378101dc7aa61dec8b198939bc339a88a7fa79ceb334c9d434c65fcd,SUMO network-only smoke-test configuration
+data/highway/xinlian/topology/coordinates.json,918,b15fc6c2610f3f032e8d365431c0a41bd451d8c8877ae115cd981b8c47a34f39,"CRS, offset and units"
+data/highway/xinlian/topology/edges.json,21489,5e4ff7eef9b1882c28a7d0148dddbddf877a42f3a111044d0114363510a8b99d,External edge and lane attributes
+data/highway/xinlian/topology/nodes.json,9517,fe0c6c85f360bedc028b9eaebbbf78438f33822cccb3f74305bd254717571df1,External junction coordinates and types
