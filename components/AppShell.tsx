@@ -78,6 +78,17 @@ import { getSessionFamily } from "@/lib/session-family";
 import { getLastSettingsSection, type SettingsSection } from "@/lib/settings-navigation";
 import { geoSceneStore, useGeoScene, useGeoSceneUnread } from "@/lib/geo-scene-store";
 import type { GeoScene } from "@/lib/geo-types";
+import type { ActivityChainToolResult } from "@/lib/activity-chain-engine";
+import { ActivityChainDrawer } from "./ActivityChainDrawer";
+import {
+  APP_SCOPES,
+  loadSessionScopeMap,
+  resolveSessionScope,
+  saveSessionScope,
+  type AppScope,
+  type SessionScopeFilter,
+} from "@/lib/app-scope";
+import { SIMULATION_SCENES, type SimulationSceneKey } from "@/lib/simulation-workbench";
 
 type SessionCopyField = "file" | "id" | "projectDir" | "gitBranch" | "gitWorktree";
 type AutoNameStatus =
@@ -192,6 +203,16 @@ export function AppShell() {
   const [projectTrustError, setProjectTrustError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [trafficWorkspaceOpen, setTrafficWorkspaceOpen] = useState(true);
+  const [abstreetMode, setAbstreetMode] = useState<"workbench" | "canvas">("workbench");
+  const [abstreetScene, setAbstreetScene] = useState<SimulationSceneKey>("urban");
+  const [activityChainDrawer, setActivityChainDrawer] = useState<ActivityChainToolResult | null>(null);
+  const [activeAppScope, setActiveAppScope] = useState<AppScope>("abstreet");
+  const [sessionScopeFilter, setSessionScopeFilter] = useState<SessionScopeFilter>("abstreet");
+  const [sessionScopeMap, setSessionScopeMap] = useState<Record<string, AppScope>>({});
+  useEffect(() => {
+    setSessionScopeMap(loadSessionScopeMap());
+  }, []);
+  const activeScopeMeta = APP_SCOPES[activeAppScope];
   const [trafficAgentBusy, setTrafficAgentBusy] = useState(false);
   const [trafficScenarioEngine, setTrafficScenarioEngine] = useState<"abstreet" | "sumo">("abstreet");
   const [trafficView, setTrafficView] = useState<TrafficView>("abstreet");
@@ -253,6 +274,7 @@ export function AppShell() {
   useEffect(() => {
     if (mitigation?.status === "running" && openedMitigation.current !== mitigation.id) {
       openedMitigation.current = mitigation.id;
+      setAbstreetMode("canvas");
       handleOpenTrafficWorkspace(); setTrafficView("abstreet"); setTrafficScenarioEngine("abstreet");
     }
   },[mitigation,handleOpenTrafficWorkspace]);
@@ -260,6 +282,7 @@ export function AppShell() {
   useEffect(() => {
     if (detection?.status === "running" && openedDetection.current !== detection.id) {
       openedDetection.current = detection.id;
+      setAbstreetMode("canvas");
       handleOpenTrafficWorkspace();
       setTrafficView("abstreet"); setTrafficScenarioEngine("abstreet");
     }
@@ -301,8 +324,21 @@ export function AppShell() {
       geoSceneStore.markSeen(selectedSession.id, (result.data as GeoScene).revision);
     }
   }, [selectedSession, handleTrafficMode]);
+  const handleOpenSimulationCanvas = useCallback(() => {
+    setAbstreetMode("canvas");
+    setTrafficView("abstreet");
+    setTrafficScenarioEngine("abstreet");
+    setTrafficWorkspaceOpen(true);
+    if (!window.matchMedia("(max-width: 960px)").matches) {
+      setTrafficChatOpen(true);
+    }
+  }, []);
   const handleFocusCongestionRoad = useCallback((roadId: number, result: CongestionResult) => {
     if (!handleTrafficMode("abstreet")) return;
+    setAbstreetMode("canvas");
+    if (!window.matchMedia("(max-width: 960px)").matches) {
+      setTrafficChatOpen(true);
+    }
     window.dispatchEvent(new CustomEvent("traffic-focus-road", { detail: { sessionId: selectedSession?.id, roadId, result } }));
   }, [handleTrafficMode, selectedSession?.id]);
   const toggleTrafficChat = () => {
@@ -959,6 +995,7 @@ export function AppShell() {
   // Called by ChatWindow when a new session gets its real id from pi
   const handleSessionCreated = useCallback((session: SessionInfo, sourceDraftKey: string) => {
     setRefreshKey((k) => k + 1);
+    setSessionScopeMap(saveSessionScope(session.id, activeAppScope));
     if (activeNewSessionDraftKeyRef.current !== sourceDraftKey) return;
     simtrendContextStore.transfer(sourceDraftKey, session.id);
     invalidateWorkspaceRestore();
@@ -967,7 +1004,7 @@ export function AppShell() {
     setSelectedSession(session);
     hydrateSelectedSession(session.id);
     router.replace(`?session=${encodeURIComponent(session.id)}`, { scroll: false });
-  }, [invalidateWorkspaceRestore, router, hydrateSelectedSession]);
+  }, [activeAppScope, invalidateWorkspaceRestore, router, hydrateSelectedSession]);
 
   const deliverSessionNotification = useCallback(({
     targetSession,
@@ -1219,13 +1256,43 @@ export function AppShell() {
   const portalDraft = !portalOpen && portalPrefill && (!portalPrefill.scenarioId || (
     trafficView === "abstreet" && trafficRuntime.runId && trafficRuntime.scenarioId === portalPrefill.scenarioId
   )) ? portalPrefill.text : undefined;
+  const startFreshScopedSession = useCallback((fallbackCwd?: string | null) => {
+    const targetCwd = fallbackCwd ?? selectedSession?.cwd ?? activeCwd ?? newSessionCwd;
+    setActivityChainDrawer(null);
+    setSelectedSession(null);
+    if (targetCwd) setNewSessionCwd(targetCwd);
+    setNewSessionDraftId(`draft-${Date.now()}`);
+    setSessionKey((k) => k + 1);
+  }, [activeCwd, newSessionCwd, selectedSession?.cwd]);
+
   const enterPortalTarget = (target: PortalTarget) => {
     if (!handleTrafficMode(target.view)) return;
+    const nextScope: AppScope = target.view;
+    setActiveAppScope(nextScope);
+    setSessionScopeFilter(nextScope);
+    setTrafficSkillsOpen(false);
+    setActivityChainDrawer(null);
+    if (selectedSession && resolveSessionScope(selectedSession, sessionScopeMap) !== nextScope) {
+      startFreshScopedSession(selectedSession.cwd);
+    }
     setPortalOpen(false);
-    setTrafficChatOpen(target.openChat ?? true);
-    setTrafficResultsOpen(Boolean(target.openResults));
     const scenarioId = target.scenarioId;
     if (scenarioId) setScenarioRequest(current => ({ id: scenarioId, nonce: (current?.nonce ?? 0) + 1 }));
+    if (target.view === "abstreet") {
+      setAbstreetScene(scenarioId === "abstreet:highway-demo" ? "highway" : "urban");
+      if (target.prefillPrompt) {
+        setAbstreetMode("workbench");
+        setTrafficWorkspaceOpen(false);
+        setTrafficChatOpen(true);
+      } else {
+        setAbstreetMode("workbench");
+        setTrafficWorkspaceOpen(true);
+        setTrafficChatOpen(false);
+      }
+    } else {
+      setTrafficChatOpen(target.openChat ?? true);
+    }
+    setTrafficResultsOpen(Boolean(target.openResults));
     setPortalPrefill(target.prefillPrompt ? { text: target.prefillPrompt, scenarioId } : null);
     if (target.prefillPrompt && !showChat) setSidebarOpen(true);
   };
@@ -1233,6 +1300,14 @@ export function AppShell() {
   const openPortalSessions = (history: boolean) => {
     setPortalOpen(false);
     setPortalPrefill(null);
+    setTrafficSkillsOpen(false);
+    if (history) {
+      setSessionScopeFilter("all");
+    } else if (selectedSession) {
+      const scope = resolveSessionScope(selectedSession, sessionScopeMap);
+      setActiveAppScope(scope);
+      setSessionScopeFilter(scope);
+    }
     handleTrafficMode("conversation");
     setTrafficChatOpen(true);
     setSidebarOpen(history);
@@ -1322,6 +1397,9 @@ export function AppShell() {
         onBackgroundTaskDone={handleBackgroundTaskDone}
         onRunningSessionIdsChange={handleRunningSessionIdsChange}
         onSessionsChange={handleSessionsChange}
+        sessionScopeFilter={sessionScopeFilter}
+        sessionScopeMap={sessionScopeMap}
+        onClearScopeFilter={() => setSessionScopeFilter("all")}
       />
       <div className="traffic-navigation" style={{ padding: "8px", flexShrink: 0, display: "flex", flexDirection: "column", gap: 4 }}>
         {([
@@ -2159,22 +2237,50 @@ export function AppShell() {
         />
       )}
 
-      <nav className="traffic-mode-navigation" aria-label="工作模式">
-        <button type="button" className="traffic-nav-brand" title="返回平台总览" aria-label="返回平台总览" onClick={() => { closeTrafficSkills(); setMobileToolbarMoreOpen(false); setPortalOpen(true); }}>TP</button>
-        <button type="button" aria-controls="session-sidebar" aria-expanded={sidebarOpen} onClick={handleSidebarToggle}>会话</button>
-        <button type="button" aria-expanded={trafficSkillsOpen} aria-controls="traffic-skills-panel" onClick={() => setTrafficSkillsOpen(current => !current)}>交通技能</button>
-        <small>交通任务</small>
-        {([["abstreet", "仿真工作台", "▷"], ["smart-canvas", "智慧画布", "✦"], ["sumo", "仿真实验", "◇"], ["gis", "分析与报告", "▧"]] as const).map(([mode, label, icon]) => <button key={mode} type="button" aria-pressed={trafficWorkspaceOpen && trafficView === mode} onClick={() => handleTrafficMode(mode)}><span aria-hidden="true">{icon}</span>{label}</button>)}
+      <nav className="traffic-mode-navigation" aria-label="当前应用导航">
+        <button type="button" className="traffic-nav-brand" title="返回平台总览（切换其他应用）" aria-label="返回平台总览" onClick={() => { closeTrafficSkills(); setMobileToolbarMoreOpen(false); setActivityChainDrawer(null); setPortalOpen(true); }}>TP</button>
+        <small>{activeScopeMeta.shortLabel}</small>
+        <button
+          type="button"
+          aria-pressed={trafficWorkspaceOpen}
+          title={activeScopeMeta.workspaceButtonLabel}
+          onClick={() => {
+            if (activeAppScope === "abstreet") setAbstreetMode("workbench");
+            if (handleTrafficMode(activeAppScope) && (activeAppScope === "activity-chain" || activeAppScope === "abstreet")) {
+              setTrafficChatOpen(false);
+            }
+          }}
+        >
+          <span aria-hidden="true">{activeScopeMeta.icon}</span>
+          {activeScopeMeta.shortLabel}
+        </button>
+        <button
+          type="button"
+          title={`在「${activeScopeMeta.label}」中新建对话`}
+          onClick={() => {
+            setSessionScopeFilter(activeAppScope);
+            startFreshScopedSession();
+            setTrafficWorkspaceOpen(false);
+            setTrafficChatOpen(true);
+          }}
+        >
+          <span aria-hidden="true">＋</span>
+          新对话
+        </button>
+        <button type="button" aria-controls="session-sidebar" aria-expanded={sidebarOpen} onClick={() => { setSessionScopeFilter(activeAppScope); handleSidebarToggle(); }}>历史会话</button>
+        {activeScopeMeta.showsTrafficSkills && (
+          <button type="button" aria-expanded={trafficSkillsOpen} aria-controls="traffic-skills-panel" onClick={() => setTrafficSkillsOpen(current => !current)}>交通技能</button>
+        )}
         {trafficWorkspaceOpen && <div className="traffic-mobile-panels"><button type="button" aria-expanded={trafficChatOpen} onClick={toggleTrafficChat}>对话面板</button><button type="button" aria-expanded={trafficResultsOpen} onClick={toggleTrafficResults}>结果面板</button></div>}
         <button type="button" className="traffic-nav-settings" onClick={() => setSettingsSection(getLastSettingsSection(projectTrustCwd))}>设置</button>
-        {trafficSkillsOpen && <div id="traffic-skills-panel"><TrafficSkillsPanel sessionId={selectedSession?.id ?? null} onClose={closeTrafficSkills} /></div>}
+        {activeScopeMeta.showsTrafficSkills && trafficSkillsOpen && <div id="traffic-skills-panel"><TrafficSkillsPanel sessionId={selectedSession?.id ?? null} onClose={closeTrafficSkills} /></div>}
       </nav>
 
       {/* Center: chat */}
       <div className="traffic-chat-column" inert={trafficWorkspaceOpen && !trafficChatOpen} aria-hidden={trafficWorkspaceOpen && !trafficChatOpen} style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
         <div className="traffic-chat-heading">
-          <div><strong>交通智能体</strong><span>{selectedSession?.name ?? "场景分析与方案讨论"}</span></div>
-          {trafficWorkspaceOpen ? <button type="button" onClick={toggleTrafficChat} aria-label="收起对话">收起</button> : <button type="button" onClick={handleOpenTrafficWorkspace} aria-controls="traffic-workspace" aria-expanded={trafficWorkspaceOpen}>交通工作区</button>}
+          <div><strong>{activeScopeMeta.chatHeading}</strong><span>{selectedSession?.name ?? activeScopeMeta.chatSubtitle}</span></div>
+          {trafficWorkspaceOpen ? <button type="button" onClick={toggleTrafficChat} aria-label="收起对话">收起</button> : <button type="button" onClick={handleOpenTrafficWorkspace} aria-controls="traffic-workspace" aria-expanded={trafficWorkspaceOpen}>{activeScopeMeta.workspaceButtonLabel}</button>}
         </div>
         {/* Top bar with sidebar toggle */}
         <div ref={topBarRef} style={{ flexShrink: 0, background: "var(--bg-panel)" }}>
@@ -2621,7 +2727,7 @@ export function AppShell() {
               onOpenSession={handleOpenSession}
               onAskInNewChat={handleAskInNewChat}
               quoteSelectionEnabled={quoteSelectionEnabled}
-              showMinimap={!trafficWorkspaceOpen}
+              showMinimap={!trafficWorkspaceOpen && !activityChainDrawer}
               initialPrompt={pendingQuotePrompt?.sessionId === selectedSession?.id ? pendingQuotePrompt?.text : undefined}
               onInitialPromptConsumed={() => setPendingQuotePrompt(null)}
               prefillPrompt={portalDraft}
@@ -2632,6 +2738,9 @@ export function AppShell() {
               unlockAudio={unlockAudio}
               onGeoScene={handleGeoScene}
               onToolResult={handleToolResult}
+              onOpenActivityChainDrawer={setActivityChainDrawer}
+              onOpenSimulationCanvas={handleOpenSimulationCanvas}
+              onFocusCongestionRoad={handleFocusCongestionRoad}
             />
           ) : initialCwdStatus === "validating" ? (
             <div
@@ -2683,6 +2792,14 @@ export function AppShell() {
         </div>
       </div>
 
+      {activityChainDrawer && !trafficWorkspaceOpen && !portalOpen && (
+        <ActivityChainDrawer
+          result={activityChainDrawer}
+          isDark={isDark}
+          onClose={() => setActivityChainDrawer(null)}
+        />
+      )}
+
       <TrafficWorkspace
         open={trafficWorkspaceOpen && !portalOpen}
         agentBusy={trafficAgentBusy || !!selectedSession && runningSessionIds.has(selectedSession.id)}
@@ -2696,6 +2813,39 @@ export function AppShell() {
         focusRequest={geoFocusRequest.sessionId === selectedSession?.id ? geoFocusRequest.token : 0}
         onViewResult={handleViewGeoResult}
         onBrowseCanvas={() => handleTrafficMode("smart-canvas")}
+        onEnterActivityConversation={(prompt) => {
+          setActiveAppScope("activity-chain");
+          setSessionScopeFilter("activity-chain");
+          startFreshScopedSession();
+          setTrafficWorkspaceOpen(false);
+          setTrafficChatOpen(true);
+          setPortalPrefill({ text: prompt });
+          if (!showChat && !activeCwd) setSidebarOpen(true);
+        }}
+        abstreetMode={abstreetMode}
+        abstreetScene={abstreetScene}
+        onAbstreetSceneChange={(nextScene) => {
+          setAbstreetScene(nextScene);
+          setScenarioRequest((current) => ({
+            id: SIMULATION_SCENES[nextScene].scenarioId,
+            nonce: (current?.nonce ?? 0) + 1,
+          }));
+        }}
+        onEnterSimulationConversation={(prompt, scenarioId) => {
+          setActiveAppScope("abstreet");
+          setSessionScopeFilter("abstreet");
+          setScenarioRequest((current) => ({ id: scenarioId, nonce: (current?.nonce ?? 0) + 1 }));
+          startFreshScopedSession();
+          setTrafficWorkspaceOpen(false);
+          setTrafficChatOpen(true);
+          setPortalPrefill({ text: prompt });
+          if (!showChat && !activeCwd) setSidebarOpen(true);
+        }}
+        onOpenSimulationCanvas={handleOpenSimulationCanvas}
+        onBackToSimulationWorkbench={() => {
+          setAbstreetMode("workbench");
+          setTrafficChatOpen(false);
+        }}
         onClose={() => setTrafficWorkspaceOpen(false)}
         chatOpen={trafficChatOpen}
         resultsOpen={trafficResultsOpen}

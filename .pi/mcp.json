@@ -12,5 +12,12 @@
     "command": "node",
     "args": ["bin/simtrend-mcp.mjs"],
     "enabled": true
+  },
+  {
+    "name": "activity-chain",
+    "transport": "stdio",
+    "command": "node",
+    "args": ["mcp/activity-chain.mjs"],
+    "enabled": true
   }
 ]

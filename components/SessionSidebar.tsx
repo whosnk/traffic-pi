@@ -13,6 +13,12 @@ import { useI18n } from "@/hooks/useI18n";
 import { DirectoryPicker } from "./DirectoryPicker";
 import { FileExplorer, type FileExplorerHandle } from "./FileExplorer";
 import { SessionSearch } from "./SessionSearch";
+import {
+  APP_SCOPES,
+  filterSessionsByScope,
+  type AppScope,
+  type SessionScopeFilter,
+} from "@/lib/app-scope";
 
 // Fixed row height for the session list. SessionItem renders at exactly this
 // height, so the list can be windowed (only the visible slice is mounted).
@@ -118,6 +124,9 @@ interface Props {
   onExplorerRefresh?: () => void;
   onAtMention?: (relativePath: string, isDir: boolean) => void;
   onAtMentions?: (relativePaths: string[]) => void;
+  sessionScopeFilter?: SessionScopeFilter;
+  sessionScopeMap?: Record<string, AppScope>;
+  onClearScopeFilter?: () => void;
   /** Fired when a session that is not currently selected finishes running.
    *  Lets the app play a cross-workspace completion tone. */
   onBackgroundTaskDone?: () => void;
@@ -369,7 +378,7 @@ function PiWebTitle() {
   );
 }
 
-export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, initialSessionId, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onOpenTerminal, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onBackgroundTaskDone, onRunningSessionIdsChange, onSessionsChange }: Props) {
+export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, initialSessionId, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onOpenTerminal, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, sessionScopeFilter, sessionScopeMap, onClearScopeFilter, onBackgroundTaskDone, onRunningSessionIdsChange, onSessionsChange }: Props) {
   const { t } = useI18n();
   const [allSessions, setAllSessions] = useState<SessionInfo[]>([]);
   const [sessionListVersion, setSessionListVersion] = useState<number | null>(null);
@@ -975,9 +984,13 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     [projectActivity, selectedProject],
   );
 
-  const filteredSessions = selectedProject
+  const projectFilteredSessions = selectedProject
     ? sessionsForProject(allSessions, selectedProject.key)
     : allSessions;
+  const filteredSessions = useMemo(
+    () => filterSessionsByScope(projectFilteredSessions, sessionScopeFilter ?? "all", sessionScopeMap ?? {}),
+    [projectFilteredSessions, sessionScopeFilter, sessionScopeMap],
+  );
   const showWorktreeSwitcher = Boolean(
     worktreeState?.isGit
     && worktreeState.isTopLevel
@@ -1038,6 +1051,43 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           flexShrink: 0,
         }}
       >
+        {sessionScopeFilter && sessionScopeFilter !== "all" && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 6,
+              marginBottom: 8,
+              padding: "5px 8px",
+              borderRadius: 7,
+              background: "color-mix(in srgb, var(--accent) 10%, var(--bg))",
+              border: "1px solid color-mix(in srgb, var(--accent) 28%, var(--border))",
+              fontSize: 11,
+              color: "var(--accent)",
+              fontWeight: 600,
+            }}
+          >
+            <span>当前应用：{APP_SCOPES[sessionScopeFilter].label}</span>
+            {onClearScopeFilter && (
+              <button
+                type="button"
+                onClick={onClearScopeFilter}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  color: "var(--text-muted)",
+                  fontSize: 11,
+                  cursor: "pointer",
+                  textDecoration: "underline",
+                }}
+              >
+                全部历史
+              </button>
+            )}
+          </div>
+        )}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
           <PiWebTitle />
           <div style={{ display: "flex", gap: 6 }}>

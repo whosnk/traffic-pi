@@ -28,6 +28,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { useChatAppearance } from "@/hooks/useChatAppearance";
 import type { ToolPreset } from "@/lib/tool-presets";
 import { ModelSelector, type ModelSelectorOption } from "./ModelSelector";
+import { SpatialSelectionModal } from "./SpatialSelectionModal";
 
 export { filterModelOptions } from "./ModelSelector";
 
@@ -492,6 +493,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   const [toolDropdownOpen, setToolDropdownOpen] = useState(false);
   const [thinkingDropdownOpen, setThinkingDropdownOpen] = useState(false);
   const [controlsMenuOpen, setControlsMenuOpen] = useState(false);
+  const [spatialModalOpen, setSpatialModalOpen] = useState(false);
   const [attachedImages, setAttachedImages] = useState<AttachedImage[]>(() => (
     draftKey ? draftImagesToAttachedImages(getDraft(draftKey)?.images) : []
   ));
@@ -2182,6 +2184,36 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                 <polyline points="21 15 16 10 5 21" />
               </svg>
             </button>
+            <button
+              type="button"
+              onClick={() => setSpatialModalOpen(true)}
+              title="地图选区（选点或框选片区）"
+              aria-label="地图选区"
+              style={{
+                flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+                height: 32, padding: isMobile ? "0 6px" : "0 8px",
+                background: "none", border: "none",
+                borderRadius: 9,
+                color: "var(--text-muted)",
+                cursor: "pointer",
+                fontSize: 12,
+                transition: "background 0.12s, color 0.12s",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "var(--bg-hover)";
+                e.currentTarget.style.color = "var(--text)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "none";
+                e.currentTarget.style.color = "var(--text-muted)";
+              }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              {!isMobile && <span style={{ whiteSpace: "nowrap" }}>地图选区</span>}
+            </button>
             {/* Model selector - visible always, disabled while the session or switch is busy */}
             {(modelOptions.length > 0 || model || modelError) && onModelChange && (
               <ModelSelector
@@ -2601,6 +2633,25 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
 
         </div>}
       </div>
+      <SpatialSelectionModal
+        open={spatialModalOpen}
+        onClose={() => setSpatialModalOpen(false)}
+        onInsert={(selectedText) => {
+          const ta = textareaRef.current;
+          const current = ta ? ta.value : valueRef.current;
+          const next = current.trim() ? `${current.trimEnd()} ${selectedText}` : selectedText;
+          valueRef.current = next;
+          setValue(next);
+          setAtQuery(null);
+          requestAnimationFrame(() => {
+            if (!ta) return;
+            ta.focus();
+            ta.setSelectionRange(next.length, next.length);
+            ta.style.height = "auto";
+            ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
+          });
+        }}
+      />
     </div>
   );
 });

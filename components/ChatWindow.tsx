@@ -24,6 +24,11 @@ import type { SessionStatsInfo } from "@/lib/pi-types";
 import type { AppUpdateResponse } from "@/lib/api-types";
 import type { ToolEntry } from "@/lib/tool-presets";
 import { geoSceneFromMessage, type GeoScene } from "@/lib/geo-types";
+import { extractActivityChainResult, type ActivityChainToolResult } from "@/lib/activity-chain-engine";
+import { ActivityChainResultCard } from "./ActivityChainResultCard";
+import { trafficResultFromMessage, type TrafficResult } from "@/lib/traffic-results";
+import type { CongestionResult } from "@/lib/congestion-executor";
+import { isSimulationCardResult, SimulationResultCard } from "./SimulationResultCard";
 import { findChatScrollAnchor, type ChatScrollPosition } from "@/lib/chat-scroll-position";
 import {
   captureScrollDistance,
@@ -75,6 +80,9 @@ interface Props {
   unlockAudio?: () => void;
   onGeoScene?: (sessionId: string, scene: GeoScene) => void;
   onToolResult?: (sessionId: string, message: ToolResultMessage) => void;
+  onOpenActivityChainDrawer?: (result: ActivityChainToolResult) => void;
+  onOpenSimulationCanvas?: () => void;
+  onFocusCongestionRoad?: (roadId: number, result: CongestionResult) => void;
 }
 
 function phaseLabel(phase: AgentPhase, t: (key: string, params?: Record<string, string | number>) => string): string | null {
@@ -203,6 +211,60 @@ function withAssistantBlocks(
   return next;
 }
 
+function extractTurnSimulationResult(
+  messages: AgentMessage[],
+  startIdx: number,
+  endIdx: number,
+  toolResultsMap: Map<string, ToolResultMessage>,
+): TrafficResult | null {
+  let latest: TrafficResult | null = null;
+  for (let i = startIdx; i < endIdx; i++) {
+    const m = messages[i];
+    if (m?.role === "toolResult") {
+      const parsed = trafficResultFromMessage(m as ToolResultMessage);
+      if (parsed && isSimulationCardResult(parsed)) latest = parsed;
+    } else if (m?.role === "assistant") {
+      for (const block of (m as AssistantMessage).content ?? []) {
+        if (block.type === "toolCall") {
+          const res = toolResultsMap.get(block.toolCallId);
+          if (res) {
+            const parsed = trafficResultFromMessage(res);
+            if (parsed && isSimulationCardResult(parsed)) latest = parsed;
+          }
+        }
+      }
+    }
+  }
+  return latest;
+}
+
+function extractTurnActivityChainResult(
+  messages: AgentMessage[],
+  startIdx: number,
+  endIdx: number,
+  toolResultsMap: Map<string, ToolResultMessage>,
+): ActivityChainToolResult | null {
+  let latest: ActivityChainToolResult | null = null;
+  for (let i = startIdx; i < endIdx; i++) {
+    const m = messages[i];
+    if (m?.role === "toolResult") {
+      const found = extractActivityChainResult(m);
+      if (found) latest = found;
+    } else if (m?.role === "assistant") {
+      for (const block of (m as AssistantMessage).content ?? []) {
+        if (block.type === "toolCall") {
+          const res = toolResultsMap.get(block.toolCallId);
+          if (res) {
+            const found = extractActivityChainResult(res);
+            if (found) latest = found;
+          }
+        }
+      }
+    }
+  }
+  return latest;
+}
+
 function ProcessDetailsGroup({ messageCount, toolCallCount, defaultExpanded = false, reveal = false, children, t }: { messageCount: number; toolCallCount: number; defaultExpanded?: boolean; reveal?: boolean; children: ReactNode; t: (key: string, params?: Record<string, string | number>) => string }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   useLayoutEffect(() => {
@@ -249,7 +311,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, defaultExpanded = fa
   );
 }
 
-export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, onBusyChange, simtrendContextEnabled = true, newSessionCwd, newSessionDraftKey, onAgentEnd, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onContextUsageChange, onOpenFile, onOpenSession, onAskInNewChat, quoteSelectionEnabled = false, showMinimap = true, initialPrompt, onInitialPromptConsumed, prefillPrompt, onPrefillPromptConsumed, soundEnabled = true, onSoundToggle, playDoneSound = () => {}, unlockAudio, onGeoScene, onToolResult }: Props) {
+export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, onBusyChange, simtrendContextEnabled = true, newSessionCwd, newSessionDraftKey, onAgentEnd, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onContextUsageChange, onOpenFile, onOpenSession, onAskInNewChat, quoteSelectionEnabled = false, showMinimap = true, initialPrompt, onInitialPromptConsumed, prefillPrompt, onPrefillPromptConsumed, soundEnabled = true, onSoundToggle, playDoneSound = () => {}, unlockAudio, onGeoScene, onToolResult, onOpenActivityChainDrawer, onOpenSimulationCanvas, onFocusCongestionRoad }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const completionNotificationsEnabled = session?.relation?.kind !== "subagent";
@@ -314,6 +376,14 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     }
   }, [messages, onGeoScene, session?.id]);
   const sessionBusy = agentRunning || bashRunning;
+  const handleActivityChainFollowUp = useCallback((prompt: string) => {
+    if (sessionBusy) return;
+    void handleSend(`/skill:activity-chain ${prompt}`);
+  }, [sessionBusy, handleSend]);
+  const handleSimulationFollowUp = useCallback((prompt: string) => {
+    if (sessionBusy) return;
+    void handleSend(prompt);
+  }, [sessionBusy, handleSend]);
   useEffect(() => {
     onBusyChange?.(sessionBusy);
     return () => onBusyChange?.(false);
@@ -1162,9 +1232,34 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                 }
 
                 const isLiveTail = (sessionBusy || streamState.isStreaming) && endIdx === messages.length && userIdx === lastAnchorIdx;
+                const turnChainResult = extractTurnActivityChainResult(messages, userIdx + 1, endIdx, toolResultsMap);
+                const turnSimResult = extractTurnSimulationResult(messages, userIdx + 1, endIdx, toolResultsMap);
                 if (isLiveTail) {
                   for (let renderIdx = userIdx; renderIdx < endIdx; renderIdx++) {
                     rendered.push(renderMessage(renderIdx));
+                  }
+                  if (turnChainResult) {
+                    rendered.push(
+                      <ActivityChainResultCard
+                        key={`activity-chain-live-${entryIds[userIdx] ?? userIdx}`}
+                        result={turnChainResult}
+                        disabled={sessionBusy}
+                        onOpenDrawer={onOpenActivityChainDrawer}
+                        onFollowUp={handleActivityChainFollowUp}
+                      />,
+                    );
+                  }
+                  if (turnSimResult) {
+                    rendered.push(
+                      <SimulationResultCard
+                        key={`sim-result-live-${entryIds[userIdx] ?? userIdx}`}
+                        result={turnSimResult}
+                        disabled={sessionBusy}
+                        onOpenCanvas={onOpenSimulationCanvas}
+                        onFocusRoad={onFocusCongestionRoad}
+                        onFollowUp={handleSimulationFollowUp}
+                      />,
+                    );
                   }
                   idx = endIdx;
                   continue;
@@ -1241,6 +1336,29 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                     messageOverride: finalAnswerMessage,
                     writtenFiles,
                   }));
+                }
+                if (turnChainResult) {
+                  rendered.push(
+                    <ActivityChainResultCard
+                      key={`activity-chain-card-${entryIds[userIdx] ?? userIdx}`}
+                      result={turnChainResult}
+                      disabled={sessionBusy}
+                      onOpenDrawer={onOpenActivityChainDrawer}
+                      onFollowUp={handleActivityChainFollowUp}
+                    />,
+                  );
+                }
+                if (turnSimResult) {
+                  rendered.push(
+                    <SimulationResultCard
+                      key={`sim-result-card-${entryIds[userIdx] ?? userIdx}`}
+                      result={turnSimResult}
+                      disabled={sessionBusy}
+                      onOpenCanvas={onOpenSimulationCanvas}
+                      onFocusRoad={onFocusCongestionRoad}
+                      onFollowUp={handleSimulationFollowUp}
+                    />,
+                  );
                 }
                 for (let renderIdx = finalAssistantIdx + 1; renderIdx < endIdx; renderIdx++) {
                   rendered.push(renderMessage(renderIdx));

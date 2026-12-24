@@ -45,6 +45,7 @@ export const PORTAL_APPS = [
   { id: "compare", group: "治理推演", title: "交通治理推演", detail: "候选方案 · 同秒对照", target: { ...urban, prefillPrompt: "/skill:traffic-mitigation 对首位拥堵点进行溯源，给出缓解方案供我选择，确认后再进行同起点对照仿真。" } },
   { id: "highway", group: "路况分析", title: "高速交通观察", detail: "新联互通 · 拥堵研判", target: { ...PORTAL_SCENES.highway.target, openChat: false } },
   { id: "smart-canvas", group: "治理推演", title: "智慧交通画布", detail: "2.5D 路网 · 信号编辑", target: { view: "smart-canvas", openChat: true } },
+  { id: "activity-chain", group: "治理推演", title: "活动出行链", detail: "个人重排 · 群体错峰", target: { view: "activity-chain", openChat: false } },
   { id: "sumo-lab", group: "实验与成果", title: "微观仿真实验室", detail: "批量实验 · 历史任务", target: { view: "sumo", openChat: true } },
   { id: "gis-reports", group: "实验与成果", title: "空间分析与报告", detail: "GIS 图层 · 治理记录", target: { view: "gis", openChat: true, openResults: true } },
 ] as const satisfies readonly { id: string; group: string; title: string; detail: string; target: PortalTarget }[];

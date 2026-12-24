@@ -22,7 +22,7 @@ type Props = {
 const groups = ["全部", ...new Set(PORTAL_APPS.map(item => item.group))];
 const icons = {
   urban: Radar, cause: ScanSearch, signal: SlidersHorizontal, compare: GitCompareArrows,
-  highway: CarFront, "smart-canvas": Layers, "sumo-lab": FlaskConical, "gis-reports": FileChartColumn,
+  highway: CarFront, "smart-canvas": Layers, "activity-chain": Route, "sumo-lab": FlaskConical, "gis-reports": FileChartColumn,
 };
 const topics = { urban: [Activity, SlidersHorizontal, GitCompareArrows, FileChartColumn], highway: [Activity, Route] };
 

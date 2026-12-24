@@ -15,3 +15,29 @@ _Avoid_: Host environment, inherited environment
 **Built-in Project Shell**:
 A shell entry point owned and operated by Pi Web for commands associated with a project.
 _Avoid_: Extension shell, arbitrary child process
+
+### Activity Chain & Topic Workbench
+
+**Activity Chain (活动链)**:
+A time-ordered sequence of a single traveler's activities (with location, duration, time window, and reschedulability) connected by travel legs within a planning horizon.
+_Avoid_: Route, OD pair, trip list
+
+**Population Scenario (群体情景)**:
+A simulation experiment group applying an assumed participation rate (such as staggered departure shares) and signal control setting to eligible activity chains in a target area, evaluated under paired random seeds.
+_Avoid_: Observed response, field result, empirical demand
+
+**Topic Workbench (专题工作台)**:
+A domain-specific entry view composed of categorized skill cards, preset questions with editable parameter slots, and a question editor that transitions into a conversation session on submission.
+_Avoid_: Tool dashboard, static demo page
+
+**Spatial Selection (空间选区)**:
+Structured geographic context (a chosen point or bounded zone) created by the user via an on-demand map picker and attached to a conversation prompt for agent and tool consumption.
+_Avoid_: Map viewport, permanent map canvas
+
+**Application Scope (应用域)**:
+One of the five primary top-level modules launched from the platform portal (`abstreet`, `smart-canvas`, `activity-chain`, `sumo`, `gis`), each owning its own navigation shell, tool visibility, and session boundary.
+_Avoid_: Tab, shared workspace mode
+
+**App-Scoped Session (应用专属会话)**:
+A conversation session bound to a single Application Scope so that entering an application never mixes prompts, history lists, or module-specific skills across unrelated applications.
+_Avoid_: Global session, shared chat history

@@ -8,6 +8,7 @@ import {
   normalizeDisplayMath,
 } from "@/lib/markdown";
 import { isMessageGroupAnchor, splitFinalAssistantBlocks } from "@/lib/message-display";
+import { skillExpansionToCommand } from "@/lib/slash-display";
 import type { AgentMessage, AssistantMessage, CustomMessage, TextContent, UserMessage } from "@/lib/types";
 import { useI18n } from "@/hooks/useI18n";
 import styles from "./ChatMinimap.module.css";
@@ -23,6 +24,7 @@ interface Props {
 const MINIMAP_WIDTH = 36;
 const MAX_NODE_GAP = 50;
 const MINIMAP_PADDING = 12;
+const PREVIEW_SHOW_DELAY = 280;
 const PREVIEW_HIDE_DELAY = 250;
 const NAVIGATION_ACTIVE_LOCK_MS = 1600;
 
@@ -44,12 +46,17 @@ interface NodeInfo {
 }
 
 function getUserPreview(message: UserMessage | CustomMessage): string {
-  if (typeof message.content === "string") return message.content.trim();
-  return message.content
-    .filter((block): block is TextContent => block.type === "text")
-    .map((block) => block.text)
-    .join("\n")
-    .trim();
+  const raw = typeof message.content === "string"
+    ? message.content.trim()
+    : message.content
+        .filter((block): block is TextContent => block.type === "text")
+        .map((block) => block.text)
+        .join("\n")
+        .trim();
+  const cmd = skillExpansionToCommand(raw);
+  if (!cmd) return raw;
+  const sep = cmd.search(/\s/);
+  return sep === -1 ? cmd : cmd.slice(sep + 1).trim() || cmd;
 }
 
 function getAssistantAnswerMarkdown(message: AgentMessage | Partial<AgentMessage>): string {
@@ -529,6 +536,14 @@ export function ChatMinimap({
     scrollEl.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
   }, [lockActiveNode, onRevealHistory, scrollContainer]);
 
+  const previewShowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelPreviewShow = useCallback(() => {
+    if (!previewShowTimerRef.current) return;
+    clearTimeout(previewShowTimerRef.current);
+    previewShowTimerRef.current = null;
+  }, []);
+
   const cancelPreviewHide = useCallback(() => {
     if (!previewHideTimerRef.current) return;
     clearTimeout(previewHideTimerRef.current);
@@ -536,20 +551,35 @@ export function ChatMinimap({
   }, []);
 
   const showPreview = useCallback(() => {
+    cancelPreviewShow();
     cancelPreviewHide();
     setMinimapHovered(true);
-  }, [cancelPreviewHide]);
+  }, [cancelPreviewHide, cancelPreviewShow]);
+
+  const schedulePreviewShow = useCallback(() => {
+    cancelPreviewHide();
+    if (minimapHovered) return;
+    cancelPreviewShow();
+    previewShowTimerRef.current = setTimeout(() => {
+      previewShowTimerRef.current = null;
+      setMinimapHovered(true);
+    }, PREVIEW_SHOW_DELAY);
+  }, [cancelPreviewHide, cancelPreviewShow, minimapHovered]);
 
   const schedulePreviewHide = useCallback(() => {
+    cancelPreviewShow();
     cancelPreviewHide();
     previewHideTimerRef.current = setTimeout(() => {
       previewHideTimerRef.current = null;
       setMinimapHovered(false);
       setMouseYRatio(null);
     }, PREVIEW_HIDE_DELAY);
-  }, [cancelPreviewHide]);
+  }, [cancelPreviewHide, cancelPreviewShow]);
 
-  useEffect(() => () => cancelPreviewHide(), [cancelPreviewHide]);
+  useEffect(() => () => {
+    cancelPreviewShow();
+    cancelPreviewHide();
+  }, [cancelPreviewHide, cancelPreviewShow]);
 
   const handleMouseDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     if (!visible) return;
@@ -605,7 +635,7 @@ export function ChatMinimap({
     <div
       ref={containerRef}
       onMouseDown={handleMouseDown}
-      onMouseEnter={showPreview}
+      onMouseEnter={schedulePreviewShow}
       onMouseLeave={schedulePreviewHide}
       onMouseMove={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
