@@ -41,6 +41,9 @@
     "release": "npm version patch --no-git-tag-version && npm run build && npm publish --access public"
   },
   "dependencies": {
+    "@deck.gl/core": "^9.4.3",
+    "@deck.gl/layers": "^9.4.3",
+    "@deck.gl/mapbox": "^9.4.3",
     "@earendil-works/pi-agent-core": "0.85.1",
     "@earendil-works/pi-ai": "0.85.1",
     "@earendil-works/pi-coding-agent": "0.85.1",

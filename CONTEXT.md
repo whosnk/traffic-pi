@@ -41,3 +41,17 @@ _Avoid_: Tab, shared workspace mode
 **App-Scoped Session (应用专属会话)**:
 A conversation session bound to a single Application Scope so that entering an application never mixes prompts, history lists, or module-specific skills across unrelated applications.
 _Avoid_: Global session, shared chat history
+
+### Pure-SUMO Simulation Platform
+
+**SUMO Simulation Kernel (SUMO 仿真内核)**:
+The single authoritative microscopic traffic simulation runtime powered directly by SUMO, serving both interactive visualization and agent tool queries without bridging through another simulator.
+_Avoid_: A/B Street bridge, 2-hop overlay, external script
+
+**Scenario Package (标准场景包)**:
+A self-contained, reproducible SUMO simulation bundle consisting of a road network, traffic demand, signal programs, and scenario metadata that can be loaded, cloned, and compared under identical random seeds.
+_Avoid_: Raw net file, ad-hoc folder
+
+**State Snapshot (仿真状态快照)**:
+A saved instantaneous state of a running SUMO simulation (vehicle positions, queues, and signal states) that enables identical-origin before/after comparisons when evaluating signal or demand interventions.
+_Avoid_: Reload, restart, approximation

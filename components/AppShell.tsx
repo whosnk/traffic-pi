@@ -203,7 +203,7 @@ export function AppShell() {
   const [projectTrustError, setProjectTrustError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [trafficWorkspaceOpen, setTrafficWorkspaceOpen] = useState(true);
-  const [abstreetMode, setAbstreetMode] = useState<"workbench" | "canvas">("workbench");
+  const [abstreetMode, setAbstreetMode] = useState<"workbench" | "sumo-canvas" | "abstreet-canvas">("workbench");
   const [abstreetScene, setAbstreetScene] = useState<SimulationSceneKey>("urban");
   const [activityChainDrawer, setActivityChainDrawer] = useState<ActivityChainToolResult | null>(null);
   const [activeAppScope, setActiveAppScope] = useState<AppScope>("abstreet");
@@ -274,7 +274,7 @@ export function AppShell() {
   useEffect(() => {
     if (mitigation?.status === "running" && openedMitigation.current !== mitigation.id) {
       openedMitigation.current = mitigation.id;
-      setAbstreetMode("canvas");
+      setAbstreetMode("abstreet-canvas");
       handleOpenTrafficWorkspace(); setTrafficView("abstreet"); setTrafficScenarioEngine("abstreet");
     }
   },[mitigation,handleOpenTrafficWorkspace]);
@@ -282,7 +282,7 @@ export function AppShell() {
   useEffect(() => {
     if (detection?.status === "running" && openedDetection.current !== detection.id) {
       openedDetection.current = detection.id;
-      setAbstreetMode("canvas");
+      setAbstreetMode("abstreet-canvas");
       handleOpenTrafficWorkspace();
       setTrafficView("abstreet"); setTrafficScenarioEngine("abstreet");
     }
@@ -325,17 +325,20 @@ export function AppShell() {
     }
   }, [selectedSession, handleTrafficMode]);
   const handleOpenSimulationCanvas = useCallback(() => {
-    setAbstreetMode("canvas");
+    setAbstreetMode("sumo-canvas");
     setTrafficView("abstreet");
     setTrafficScenarioEngine("abstreet");
     setTrafficWorkspaceOpen(true);
-    if (!window.matchMedia("(max-width: 960px)").matches) {
-      setTrafficChatOpen(true);
-    }
+  }, []);
+  const handleSwitchToAbstreetCanvas = useCallback(() => {
+    setAbstreetMode("abstreet-canvas");
+    setTrafficView("abstreet");
+    setTrafficScenarioEngine("abstreet");
+    setTrafficWorkspaceOpen(true);
   }, []);
   const handleFocusCongestionRoad = useCallback((roadId: number, result: CongestionResult) => {
     if (!handleTrafficMode("abstreet")) return;
-    setAbstreetMode("canvas");
+    setAbstreetMode("abstreet-canvas");
     if (!window.matchMedia("(max-width: 960px)").matches) {
       setTrafficChatOpen(true);
     }
@@ -2842,6 +2845,7 @@ export function AppShell() {
           if (!showChat && !activeCwd) setSidebarOpen(true);
         }}
         onOpenSimulationCanvas={handleOpenSimulationCanvas}
+        onSwitchToAbstreetCanvas={handleSwitchToAbstreetCanvas}
         onBackToSimulationWorkbench={() => {
           setAbstreetMode("workbench");
           setTrafficChatOpen(false);

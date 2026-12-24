@@ -11,6 +11,7 @@ import { GeoMapPanel } from "./GeoMapPanel";
 import { SumoSmartCanvas } from "./SumoSmartCanvas";
 import { ActivityChainWorkbench } from "./ActivityChainWorkbench";
 import { SimulationWorkbench } from "./SimulationWorkbench";
+import { SumoCoreCanvas } from "./SumoCoreCanvas";
 import type { SimulationSceneKey } from "@/lib/simulation-workbench";
 import type { SumoTwinInspection } from "@/lib/local-sumo";
 import type { GeoScene } from "@/lib/geo-types";
@@ -31,11 +32,12 @@ type Props = {
   onViewResult: () => void;
   onBrowseCanvas: () => void;
   onEnterActivityConversation?: (prompt: string, skillId?: string) => void;
-  abstreetMode?: "workbench" | "canvas";
+  abstreetMode?: "workbench" | "sumo-canvas" | "abstreet-canvas";
   abstreetScene?: SimulationSceneKey;
   onAbstreetSceneChange?: (scene: SimulationSceneKey) => void;
   onEnterSimulationConversation?: (prompt: string, scenarioId: string) => void;
   onOpenSimulationCanvas?: () => void;
+  onSwitchToAbstreetCanvas?: () => void;
   onBackToSimulationWorkbench?: () => void;
   onClose: () => void;
   chatOpen: boolean;
@@ -48,7 +50,7 @@ type Props = {
   resultCount: number;
 };
 
-export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedScenarioId, scenarioRequestNonce, sessionId, contextKey, scene, unread, focusRequest, onViewResult, onBrowseCanvas, onEnterActivityConversation, abstreetMode = "canvas", abstreetScene = "urban", onAbstreetSceneChange, onEnterSimulationConversation, onOpenSimulationCanvas, onBackToSimulationWorkbench, onClose, chatOpen, resultsOpen, attentionLabel, onToggleChat, onToggleResults, historical, onLatest, resultCount }: Props) {
+export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedScenarioId, scenarioRequestNonce, sessionId, contextKey, scene, unread, focusRequest, onViewResult, onBrowseCanvas, onEnterActivityConversation, abstreetMode = "sumo-canvas", abstreetScene = "urban", onAbstreetSceneChange, onEnterSimulationConversation, onOpenSimulationCanvas, onSwitchToAbstreetCanvas, onBackToSimulationWorkbench, onClose, chatOpen, resultsOpen, attentionLabel, onToggleChat, onToggleResults, historical, onLatest, resultCount }: Props) {
   const [inspection, setInspection] = useState<(SumoTwinInspection & { sessionId: string | null }) | null>(null);
   const twin = parentView === "abstreet" && inspection?.sessionId === sessionId ? inspection : null;
   const view = twin ? "smart-canvas" : parentView;
@@ -73,10 +75,13 @@ export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedS
     <header className="traffic-workspace-header">
       <div><small>TRAFFIC PI</small><strong>{title}</strong><span>{twin
         ? `A/B Street 全城已暂停 · 仅显示 ${twin.subnetwork.hops} 跳子网`
-        : view === "gis" ? "空间分析与图层 · GIS" : view === "abstreet" ? "城市交通 / 高速公路 · A/B Street" : view === "smart-canvas" ? "MapLibre 2.5D · libsumo 局部精准仿真" : view === "activity-chain" ? "专题工作台 · 个人行程重排与群体错峰仿真" : view === "sumo" ? `${context?.scenarioName ?? "选择实验场景"} · SUMO` : "按场景选择可视化与计算能力"}</span></div>
+        : view === "gis" ? "空间分析与图层 · GIS" : view === "abstreet" ? (abstreetMode === "sumo-canvas" ? "纯 SUMO (libsumo) · 零瓦片矢量实时画布" : abstreetMode === "workbench" ? "专题工作台 · 拥堵检测 / 信控优化 / SUMO 仿真" : "A/B Street 备用仿真画布") : view === "smart-canvas" ? "MapLibre 2.5D · libsumo 局部精准仿真" : view === "activity-chain" ? "专题工作台 · 个人行程重排与群体错峰仿真" : view === "sumo" ? `${context?.scenarioName ?? "选择实验场景"} · SUMO` : "按场景选择可视化与计算能力"}</span></div>
       <div className="traffic-workspace-actions">
         {twin && <button type="button" onClick={() => setInspection(null)}>← 返回 A/B Street 静帧</button>}
-        {!twin && view === "abstreet" && abstreetMode === "canvas" && onBackToSimulationWorkbench && (
+        {!twin && view === "abstreet" && abstreetMode === "abstreet-canvas" && onOpenSimulationCanvas && (
+          <button type="button" onClick={onOpenSimulationCanvas}>切回纯 SUMO 画布</button>
+        )}
+        {!twin && view === "abstreet" && abstreetMode !== "workbench" && onBackToSimulationWorkbench && (
           <button type="button" onClick={onBackToSimulationWorkbench}>← 仿真工作台</button>
         )}
         <button type="button" onClick={onToggleChat} aria-expanded={chatOpen}>对话</button>
@@ -96,8 +101,11 @@ export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedS
       <div id="traffic-gis-view" className="traffic-workspace-pane" data-visible={view === "gis"} inert={!open || view !== "gis"} aria-hidden={!open || view !== "gis"}>
         <GeoMapPanel key={sessionId ?? "new"} scene={scene} active={open && view === "gis"} focusRequest={focusRequest} />
       </div>
-      <div id="traffic-simulation-view" className="traffic-workspace-pane" data-visible={view === "abstreet" && abstreetMode === "canvas"} inert={!open || view !== "abstreet" || abstreetMode !== "canvas"} aria-hidden={!open || view !== "abstreet" || abstreetMode !== "canvas"}>
-        <AbstreetPanel agentBusy={agentBusy} open={open && view === "abstreet" && abstreetMode === "canvas"} receiving={true} sessionId={sessionId} requestedScenarioId={requestedScenarioId} scenarioRequestNonce={scenarioRequestNonce} showMitigation={open && ((view === "abstreet" && abstreetMode === "canvas") || !!twin)} onInspectTwin={twin => setInspection({ ...twin, sessionId })} onTwinUpdate={updateTwin} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
+      <div id="traffic-simulation-view" className="traffic-workspace-pane" data-visible={view === "abstreet" && abstreetMode === "abstreet-canvas"} inert={!open || view !== "abstreet" || abstreetMode !== "abstreet-canvas"} aria-hidden={!open || view !== "abstreet" || abstreetMode !== "abstreet-canvas"}>
+        <AbstreetPanel agentBusy={agentBusy} open={open && view === "abstreet" && abstreetMode === "abstreet-canvas"} receiving={true} sessionId={sessionId} requestedScenarioId={requestedScenarioId} scenarioRequestNonce={scenarioRequestNonce} showMitigation={open && ((view === "abstreet" && abstreetMode === "abstreet-canvas") || !!twin)} onInspectTwin={twin => setInspection({ ...twin, sessionId })} onTwinUpdate={updateTwin} onViewResults={() => { if (!resultsOpen) onToggleResults(); }} />
+      </div>
+      <div id="traffic-sumo-core-view" className="traffic-workspace-pane" data-visible={view === "abstreet" && abstreetMode === "sumo-canvas"} inert={!open || view !== "abstreet" || abstreetMode !== "sumo-canvas"} aria-hidden={!open || view !== "abstreet" || abstreetMode !== "sumo-canvas"}>
+        <SumoCoreCanvas active={open && view === "abstreet" && abstreetMode === "sumo-canvas"} onSwitchToAbstreet={onSwitchToAbstreetCanvas} />
       </div>
       <div id="traffic-simulation-workbench-view" className="traffic-workspace-pane" data-visible={view === "abstreet" && abstreetMode === "workbench"} inert={!open || view !== "abstreet" || abstreetMode !== "workbench"} aria-hidden={!open || view !== "abstreet" || abstreetMode !== "workbench"}>
         <SimulationWorkbench

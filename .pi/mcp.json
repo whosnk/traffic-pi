@@ -19,5 +19,12 @@
     "command": "node",
     "args": ["mcp/activity-chain.mjs"],
     "enabled": true
+  },
+  {
+    "name": "sumo-core",
+    "transport": "stdio",
+    "command": "node",
+    "args": ["mcp/sumo-core.mjs"],
+    "enabled": true
   }
 ]

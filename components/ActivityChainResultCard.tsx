@@ -325,6 +325,16 @@ function PersonalBody({
   );
 }
 
+interface SumoEmpiricalResult {
+  participationRatePct: number;
+  shiftMinutes: number;
+  totalTrips: number;
+  shiftedTrips: number;
+  baseline: { meanHaltingVehicles: number; meanSpeedKph: number; arrivedVehicles: number };
+  staggered: { meanHaltingVehicles: number; meanSpeedKph: number; arrivedVehicles: number };
+  deltas: { meanHaltingDeltaPct: number; arrivedDelta: number };
+}
+
 function PopulationBody({
   liveResult,
   participationPct,
@@ -346,7 +356,39 @@ function PopulationBody({
   onReset: () => void;
   onApplyFollowUp?: () => void;
 }) {
+  const [sumoBusy, setSumoBusy] = useState(false);
+  const [sumoError, setSumoError] = useState<string | null>(null);
+  const [sumoResult, setSumoResult] = useState<SumoEmpiricalResult | null>(null);
+
+  const handleRunSumoEmpirical = async () => {
+    setSumoBusy(true);
+    setSumoError(null);
+    try {
+      const res = await fetch("/api/sumo-core", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "apply_stagger_scenario",
+          scenarioId: "arterial-grid",
+          participationRatePct: participationPct,
+          shiftMinutes,
+          horizonSec: 240,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      setSumoResult(data as SumoEmpiricalResult);
+    } catch (err) {
+      setSumoError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSumoBusy(false);
+    }
+  };
+
   const baseGroup = liveResult.groups[0];
+  const staggerGroup = liveResult.groups.find((g) => g.id === "stagger_only");
   const maxQueue = Math.max(1, ...liveResult.groups.map((g) => g.meanExitQueue));
 
   // Smooth SVG chart geometry
@@ -394,6 +436,14 @@ function PopulationBody({
             {isModified && <span className={`${styles.badge} ${styles.badgeLive}`}>本地实时重算</span>}
           </span>
           <div className={styles.whatIfActions}>
+            <button
+              type="button"
+              className={`${styles.whatIfBtn} ${styles.whatIfBtnPrimary}`}
+              disabled={sumoBusy}
+              onClick={() => void handleRunSumoEmpirical()}
+            >
+              {sumoBusy ? "SUMO 实证运行中…" : "送入纯 SUMO 实证验证"}
+            </button>
             {isModified && (
               <>
                 <button type="button" className={styles.whatIfBtn} onClick={onReset}>
@@ -445,6 +495,50 @@ function PopulationBody({
             />
           </label>
         </div>
+        {sumoError && (
+          <div style={{ fontSize: 11, color: "#dc2626", marginTop: 2 }}>
+            SUMO 实证调用失败：{sumoError}
+          </div>
+        )}
+        {sumoResult && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: 8,
+              padding: "9px 11px",
+              borderRadius: 9,
+              border: "1px solid rgba(16, 185, 129, 0.34)",
+              background: "rgba(16, 185, 129, 0.06)",
+              fontSize: 12,
+            }}
+          >
+            <div>
+              <span className={`${styles.badge} ${styles.badgeFeasible}`} style={{ marginBottom: 4 }}>
+                纯 SUMO (libsumo) 实证
+              </span>
+              <div style={{ color: "var(--text)", fontWeight: 700, marginTop: 3 }}>
+                平均排队：{sumoResult.baseline.meanHaltingVehicles} → {sumoResult.staggered.meanHaltingVehicles} 辆（
+                {sumoResult.deltas.meanHaltingDeltaPct > 0 ? "+" : ""}
+                {sumoResult.deltas.meanHaltingDeltaPct}%）
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                实际错峰 {sumoResult.shiftedTrips}/{sumoResult.totalTrips} 辆 · 均速 {sumoResult.baseline.meanSpeedKph} → {sumoResult.staggered.meanSpeedKph} km/h
+              </div>
+            </div>
+            <div>
+              <span className={`${styles.badge} ${styles.badgeScenario}`} style={{ marginBottom: 4 }}>
+                快速解析预估对照
+              </span>
+              <div style={{ color: "var(--text)", fontWeight: 600, marginTop: 3 }}>
+                仅错峰预估排队变化：{staggerGroup ? `${staggerGroup.queueDeltaPct}%` : "—"}
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                同参数（{sumoResult.participationRatePct}% · +{sumoResult.shiftMinutes}m）配对随机种子物理复核
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 4-Group Trade-off Dashboard */}

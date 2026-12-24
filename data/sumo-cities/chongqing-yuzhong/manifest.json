@@ -1,0 +1,15 @@
+{
+  "id": "chongqing-yuzhong",
+  "name": "重庆渝中半岛 · 城市级纯 SUMO 仿真",
+  "bbox": [
+    29.532,
+    106.515,
+    29.585,
+    106.598
+  ],
+  "edgeCount": 3854,
+  "signalCount": 254,
+  "tripCount": 2600,
+  "waterPolygons": 12,
+  "parkPolygons": 113
+}
