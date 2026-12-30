@@ -19,15 +19,15 @@ export const SIMULATION_SCENES: Record<
 > = {
   urban: {
     id: "urban",
-    label: "重庆渝中半岛 · 城市交通",
-    subtitle: "8万+ 出行个体 · 实时检测 / 2跳 SUMO 精仿 / 信控优化",
-    scenarioId: "abstreet:chongqing-yuzhong",
+    label: "无锡锡山及主城 · 全域路网场景",
+    subtitle: "微观推演内核 · 12,004 条真实道路 / 337 处干道信控 / 600 km² 宏微观画布",
+    scenarioId: "wuxi-xishan",
   },
   highway: {
     id: "highway",
-    label: "新联高速 · 高速公路",
-    subtitle: "主线-匝道交织观察 · 车流密度与速度态势分析",
-    scenarioId: "abstreet:highway-demo",
+    label: "新联高速 · 高速公路场景",
+    subtitle: "主线-匝道交织推演 · 车流密度与速度态势分析",
+    scenarioId: "xinlian-highway",
   },
 };
 
@@ -41,66 +41,66 @@ export const SIMULATION_CATEGORIES: readonly SimulationFilter[] = [
 
 export const SIMULATION_TAGS = [
   "实时拥堵体检",
-  "SUMO 2跳局部精仿",
-  "信号配时优化",
-  "同起点方案对照",
+  "智能信控求解",
+  "同起点状态快照对照",
+  "群体错峰实证",
 ] as const;
 
 export const SIMULATION_SKILLS: readonly SimulationSkill[] = [
   {
     id: "sim-congestion-detect",
-    name: "拥堵瓶颈检测 Skill",
-    skillPrefix: "/skill:traffic-congestion",
+    name: "路网拥堵瓶颈检测",
+    skillPrefix: "/skill:sumo-core",
     category: "拥堵检测",
     scene: "both",
     badge: "实时检测",
     description:
-      "读取当前仿真路网的瞬时排队车辆、累计延误与平均车速，自动筛出 Top 疑似拥堵瓶颈路段并支持在地图上一键定位。",
+      "调用交通智能体微观推演技能读取全网真实排队车辆、累计等待时间、平均车速与占有率，筛出 Top 瓶颈路段。",
     prompts: [
-      "请检测【重庆渝中半岛】当前排队最严重的路段，按排队车辆与累计延误列出前【5】处瓶颈并说明依据。",
-      "读取当前【仿真时间】的全局路网状态，区分确认拥堵与轻度排队，并标出最值得优先治理的路段。",
+      "请加载【无锡锡山区】城市路网场景并检测当前排队最严重的路段，列出前【5】处瓶颈并说明依据。",
+      "在当前路网场景中推进推演【30秒】后重新检测拥堵状态，对比哪些路段排队正在加剧。",
     ],
   },
   {
     id: "sim-sumo-mitigation",
-    name: "SUMO 2跳归因与双模缓解 Skill",
-    skillPrefix: "/skill:traffic-mitigation",
-    category: "归因缓解",
+    name: "智能信号配时优化",
+    skillPrefix: "/skill:sumo-core",
+    category: "信控优化",
     scene: "urban",
-    badge: "核心引擎",
+    badge: "信控求解",
     description:
-      "冻结当前 A/B Street 快照并提取目标路段周边 2 跳子网，调用本地 SUMO 执行拥堵溯源与双模快筛（入口控流 / 配时优化），生成候选治理方案。",
+      "读取信控路口真实相位与周期，通过同起点状态快照对照评估绿灯微调方案，避免拥堵转移。",
     prompts: [
-      "对【首位拥堵路段】执行 SUMO 2跳局部溯源，分析上游回溢与交叉口瓶颈成因，给出【2】套可验证的候选缓解方案。",
-      "针对【重庆长江大桥】周边 2 跳子网开展双模快筛，比较入口控流与信号优化对排队的改善潜力，等我确认后再验证。",
+      "读取【无锡锡山区】当前排队最严重路段关联的信控路口相位，评估给瓶颈相位增加【8秒】绿灯的同起点对照效果。",
+      "查看当前路网场景下的关键干道信控相位方案，提出避免拥堵向下游转移的配时调整建议。",
     ],
   },
   {
     id: "sim-signal-opt",
-    name: "智能信控与入口控流 Skill",
-    skillPrefix: "/skill:traffic-signal-analysis",
-    category: "信控优化",
-    scene: "urban",
-    badge: "配时诊断",
+    name: "同起点状态快照对照",
+    skillPrefix: "/skill:sumo-core",
+    category: "归因缓解",
+    scene: "both",
+    badge: "同种子复核",
     description:
-      "读取信控路口的相位方案、各进口排队与饱和度，在周期不变与最小绿灯约束下评估绿灯时间微调方案，防范拥堵转移。",
+      "利用仿真状态快照在完全一致的起跑线上对比基准与候选方案的排队、均速与通过量。",
     prompts: [
-      "分析当前排队最明显的【信控路口】各进口放行效率，在周期不变前提下评估给主瓶颈方向增加【8秒】绿灯的可行性。",
-      "检查【中山二路】沿线关键路口的相位协调情况，提出入口控流与相位调整建议，执行修改前先向我确认。",
+      "针对当前场景的【首位拥堵路口】，在相同起跑时刻与随机种子下对比原配时与优化配时的全网平均车速与排队变化。",
+      "对比优化前后【120秒】推演窗口内的平均排队车辆数与已到达车辆数，判断是否出现二次排队外溢。",
     ],
   },
   {
     id: "sim-compare-report",
-    name: "同起点对照与治理报告 Skill",
-    skillPrefix: "/skill:traffic-mitigation",
+    name: "群体错峰实证验证",
+    skillPrefix: "/skill:sumo-core",
     category: "方案报告",
-    scene: "both",
-    badge: "效果评估",
+    scene: "urban",
+    badge: "错峰实证",
     description:
-      "在相同路网、需求与随机种子条件下对比原状态与治理方案的排队、延误、通过量及周边外溢影响，汇总结构化决策报告。",
+      "将群体活动链错峰比例与延后时长直接注入微观推演车流发车表，实证复核削峰降排队的真实物理效果。",
     prompts: [
-      "对比当前【原状态基准】与【候选治理方案】的同起点仿真指标，重点核查主瓶颈改善及上游/交叉方向是否出现二次排队。",
-      "根据本轮已完成的拥堵检测与治理验证记录，整理一份包含【问题诊断、方案对比、最终决策】的结构化交通分析报告。",
+      "在当前城市路网中执行【20%】车辆错峰延后【15分钟】的微观实证对照，比较基准与错峰后的平均排队车辆与路网均速。",
+      "汇总本轮拥堵检测、配时对照与错峰实证结果，输出结构化交通治理决策建议。",
     ],
   },
 ];

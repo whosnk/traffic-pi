@@ -8,8 +8,12 @@ import {
   simulatePopulationActivityChain,
   type ActivityChainToolResult,
   type ActivityTimelineSegment,
+  type DepartureWindowResult,
+  type ModeComparisonResult,
   type PersonalActivityChainResult,
   type PopulationActivityChainResult,
+  type PopulationProfileResult,
+  type StopSequenceResult,
 } from "@/lib/activity-chain-engine";
 import styles from "./ActivityChainResultCard.module.css";
 
@@ -442,7 +446,7 @@ function PopulationBody({
               disabled={sumoBusy}
               onClick={() => void handleRunSumoEmpirical()}
             >
-              {sumoBusy ? "SUMO 实证运行中…" : "送入纯 SUMO 实证验证"}
+              {sumoBusy ? "微观推演实证中…" : "送入微观推演实证"}
             </button>
             {isModified && (
               <>
@@ -497,7 +501,7 @@ function PopulationBody({
         </div>
         {sumoError && (
           <div style={{ fontSize: 11, color: "#dc2626", marginTop: 2 }}>
-            SUMO 实证调用失败：{sumoError}
+            微观推演实证调用失败：{sumoError}
           </div>
         )}
         {sumoResult && (
@@ -515,7 +519,7 @@ function PopulationBody({
           >
             <div>
               <span className={`${styles.badge} ${styles.badgeFeasible}`} style={{ marginBottom: 4 }}>
-                纯 SUMO (libsumo) 实证
+                微观推演引擎实证
               </span>
               <div style={{ color: "var(--text)", fontWeight: 700, marginTop: 3 }}>
                 平均排队：{sumoResult.baseline.meanHaltingVehicles} → {sumoResult.staggered.meanHaltingVehicles} 辆（
@@ -685,6 +689,310 @@ function PopulationBody({
   );
 }
 
+function ModesBody({ result }: { result: ModeComparisonResult }) {
+  return (
+    <div className={styles.body}>
+      <div className={styles.kpiGrid}>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>起讫点距离</span>
+          <span className={styles.kpiValue}>{result.distanceKm} km</span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>计划出发</span>
+          <span className={styles.kpiValue}>{result.departureClock}</span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>目标截止</span>
+          <span className={styles.kpiValue}>{result.deadlineClock}</span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>可用预算</span>
+          <span className={styles.kpiValue}>{result.budgetMinutes} 分钟</span>
+        </div>
+      </div>
+
+      <div className={styles.modesGrid}>
+        {result.modes.map((m) => {
+          const isRec = m.id === result.recommendedModeId;
+          return (
+            <div key={m.id} className={`${styles.modeCard} ${isRec ? styles.modeCardRecommended : ""}`}>
+              <div className={styles.modeTop}>
+                <span className={styles.modeName}>{m.name}</span>
+                <span className={`${styles.modeBadge} ${isRec ? styles.modeBadgeRec : ""}`}>
+                  {isRec ? "推荐" : m.badge}
+                </span>
+              </div>
+              <div className={styles.modeTimeRow}>
+                <div>
+                  <span className={styles.modeP50}>{m.p50Minutes}′</span>
+                  <span className={styles.modeP85}> P50 · P85 {m.p85Minutes}′</span>
+                </div>
+                <span className={m.onTimeProbabilityPct >= 85 ? styles.kpiImproved : styles.metricWarn}>
+                  准点 {m.onTimeProbabilityPct}%
+                </span>
+              </div>
+              <div className={styles.modeRelBar}>
+                <div className={styles.modeRelFill} style={{ width: `${m.onTimeProbabilityPct}%` }} />
+              </div>
+              <div className={styles.modeMetaRow}>
+                <span>{m.departureClock} → {m.arrivalP50Clock}</span>
+                <span>¥{m.costYuan} · {m.co2Kg} kg CO₂</span>
+              </div>
+              <div className={styles.popCardNote}>{m.riskNote}</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function DepartureWindowBody({ result }: { result: DepartureWindowResult }) {
+  const chart = useMemo(() => {
+    const slots = result.slots;
+    const W = 560;
+    const H = 148;
+    const padL = 34;
+    const padR = 16;
+    const padT = 18;
+    const padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const pts = slots.map((s, i) => ({
+      x: padL + (slots.length > 1 ? (i / (slots.length - 1)) * plotW : plotW / 2),
+      y: padT + plotH - (s.onTimeProbabilityPct / 100) * plotH,
+      slot: s,
+    }));
+    const line = buildSmoothPath(pts);
+    const baseY0 = padT + plotH;
+    const area = pts.length
+      ? `${line} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY0} L ${pts[0].x.toFixed(1)} ${baseY0} Z`
+      : "";
+    const y80 = padT + plotH - 0.8 * plotH;
+    return { W, H, padL, padR, padT, baseY0, pts, line, area, y80 };
+  }, [result.slots]);
+
+  return (
+    <div className={styles.body}>
+      <div className={styles.kpiGrid}>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>原计划出发</span>
+          <span className={styles.kpiValue}>{result.plannedDepartureClock}</span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>硬截止时刻</span>
+          <span className={styles.kpiValue}>{result.deadlineClock}</span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>临界最晚安全出发</span>
+          <span className={`${styles.kpiValue} ${result.criticalLatestDepartureClock ? styles.kpiImproved : styles.kpiWorsened}`}>
+            {result.criticalLatestDepartureClock ?? "无安全窗口"}
+          </span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>途中 + 步行预留</span>
+          <span className={styles.kpiValue}>{result.intermediateMinutes + result.parkingWalkMinutes} 分钟</span>
+        </div>
+      </div>
+
+      <div className={styles.svgChartWrap}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionTitle}>出发时刻 — 准点可靠性敏感度曲线</span>
+          <span className={styles.peakCallout}>虚线为 80% 安全准点阈值</span>
+        </div>
+        <svg className={styles.svgChart} viewBox={`0 0 ${chart.W} ${chart.H}`} role="img" aria-label="出发窗口准点率敏感度曲线">
+          <defs>
+            <linearGradient id="acDepWinFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#10b981" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
+            </linearGradient>
+          </defs>
+          <line x1={chart.padL} x2={chart.W - chart.padR} y1={chart.y80} y2={chart.y80} stroke="#f59e0b" strokeDasharray="4 3" strokeWidth="1.2" />
+          <text x={chart.padL - 5} y={chart.y80 + 3} textAnchor="end" fontSize="9.5" fill="#d97706">80%</text>
+          <path d={chart.area} fill="url(#acDepWinFill)" />
+          <path d={chart.line} fill="none" stroke="#059669" strokeWidth="2.4" />
+          {chart.pts.map((pt, idx) => {
+            const isCrit = pt.slot.departureClock === result.criticalLatestDepartureClock;
+            const color = pt.slot.status === "late" ? "#ef4444" : isCrit ? "#059669" : "#2563eb";
+            return (
+              <g key={pt.slot.departureClock}>
+                <circle cx={pt.x} cy={pt.y} r={isCrit ? 5 : 3.2} fill={color} stroke="var(--bg)" strokeWidth="1.5" />
+                {(idx % 2 === 0 || isCrit) && (
+                  <text x={pt.x} y={chart.H - 6} textAnchor="middle" fontSize="9.5" fontWeight={isCrit ? "700" : "500"} fill={isCrit ? "#059669" : "var(--text-dim)"}>
+                    {pt.slot.departureClock}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <div className={styles.slotStrip}>
+        {result.slots.filter((_, i) => i % 2 === 0 || result.slots[i].departureClock === result.criticalLatestDepartureClock).map((s) => {
+          const isCrit = s.departureClock === result.criticalLatestDepartureClock;
+          return (
+            <div
+              key={s.departureClock}
+              className={`${styles.slotCell} ${isCrit ? styles.slotCellCritical : s.status === "late" ? styles.slotCellLate : ""}`}
+            >
+              <span className={styles.slotClock}>{s.departureClock}</span>
+              <span className={styles.slotProb}>车程 {s.estimatedDriveMin}′</span>
+              <span className={s.bufferMinutes >= 0 ? styles.kpiImproved : styles.kpiWorsened} style={{ fontSize: 10, fontWeight: 700 }}>
+                {s.bufferMinutes >= 0 ? `余+${s.bufferMinutes}′` : `迟${Math.abs(s.bufferMinutes)}′`}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ProfileBody({ result }: { result: PopulationProfileResult }) {
+  return (
+    <div className={styles.body}>
+      <div className={styles.kpiGrid}>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>片区高峰总出行</span>
+          <span className={styles.kpiValue}>{result.totalTravelers.toLocaleString()} 人</span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>可错峰弹性池</span>
+          <span className={`${styles.kpiValue} ${styles.kpiImproved}`}>{result.staggerPoolCount.toLocaleString()} 人</span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>核心 30′ 集中度</span>
+          <span className={styles.kpiValue}>{result.peakConcentrationPct}%</span>
+        </div>
+      </div>
+
+      <div className={styles.ganttWrap}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionTitle}>三维错峰弹性分级占比</span>
+          <span className={styles.kpiLabel}>刚性 27% · 弹性 41% · 高余量 32%</span>
+        </div>
+        <div className={styles.flexBarTrack} aria-label="错峰弹性占比条">
+          {result.flexibilityTiers.map((tier) => (
+            <div
+              key={tier.id}
+              className={
+                tier.id === "rigid"
+                  ? styles.flexSegRigid
+                  : tier.id === "moderate"
+                    ? styles.flexSegModerate
+                    : styles.flexSegHigh
+              }
+              style={{ width: `${tier.sharePct}%` }}
+              title={`${tier.label}：${tier.sharePct}%（${tier.count} 人）`}
+            />
+          ))}
+        </div>
+        <div className={styles.flexLegendGrid}>
+          {result.flexibilityTiers.map((tier) => (
+            <div key={tier.id} className={styles.flexCard}>
+              <div className={styles.modeTop}>
+                <span className={styles.modeName}>{tier.label}</span>
+                <span className={styles.sliderValue}>{tier.sharePct}%</span>
+              </div>
+              <div className={styles.popCardNote}>{tier.count.toLocaleString()} 人 · {tier.note}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.patternList}>
+        <span className={styles.sectionTitle}>Top-5 典型活动链结构</span>
+        {result.chainPatterns.map((p) => (
+          <div key={p.id} className={styles.patternRow}>
+            <div className={styles.patternTop}>
+              <span className={styles.patternName}>{p.pattern}</span>
+              <span className={styles.patternStats}>
+                {p.sharePct}%（{p.count.toLocaleString()} 人）· 均 {p.avgStops} 站 · {p.avgDurationMin} 分钟
+              </span>
+            </div>
+            <div className={styles.popMiniBarTrack}>
+              <div className={styles.popMiniBarFill} style={{ width: `${Math.min(100, p.sharePct * 2)}%` }} />
+            </div>
+            <div className={styles.popCardNote}>{p.example}</div>
+          </div>
+        ))}
+      </div>
+
+      {result.recommendations.length > 0 && (
+        <div className={styles.noteBox}>
+          {result.recommendations.map((r, i) => (
+            <div key={i}>• {r}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SequenceBody({ result }: { result: StopSequenceResult }) {
+  return (
+    <div className={styles.body}>
+      <div className={styles.kpiGrid}>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>节省总里程</span>
+          <span className={`${styles.kpiValue} ${result.savings.distanceKm > 0 ? styles.kpiImproved : ""}`}>
+            -{result.savings.distanceKm} km
+          </span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>节省净车程</span>
+          <span className={`${styles.kpiValue} ${result.savings.durationMinutes > 0 ? styles.kpiImproved : ""}`}>
+            -{result.savings.durationMinutes} 分钟
+          </span>
+        </div>
+        <div className={styles.kpiBox}>
+          <span className={styles.kpiLabel}>绕行降幅</span>
+          <span className={`${styles.kpiValue} ${result.savings.improvedPct > 0 ? styles.kpiImproved : ""}`}>
+            {result.savings.improvedPct}%
+          </span>
+        </div>
+      </div>
+
+      <div className={styles.seqCompareGrid}>
+        <div className={styles.seqBox}>
+          <div className={styles.modeTop}>
+            <span className={styles.modeName}>原访问顺序</span>
+            <span className={styles.patternStats}>
+              {result.originalOrder.distanceKm} km · {result.originalOrder.driveMinutes} 分钟
+            </span>
+          </div>
+          <div className={styles.seqChainFlow}>
+            {result.originalOrder.stopNames.map((name, i) => (
+              <span key={`${name}-${i}`} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <span className={styles.seqStopChip}>{i + 1}. {name}</span>
+                {i < result.originalOrder.stopNames.length - 1 && <span className={styles.seqArrow}>→</span>}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className={`${styles.seqBox} ${styles.seqBoxOpt}`}>
+          <div className={styles.modeTop}>
+            <span className={styles.modeName}>最优顺路顺序</span>
+            <span className={`${styles.modeBadge} ${styles.modeBadgeRec}`}>
+              {result.optimizedOrder.distanceKm} km · {result.optimizedOrder.driveMinutes} 分钟
+            </span>
+          </div>
+          <div className={styles.seqChainFlow}>
+            {result.optimizedOrder.stopNames.map((name, i) => (
+              <span key={`${name}-${i}`} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <span className={styles.seqStopChip}>{i + 1}. {name}</span>
+                {i < result.optimizedOrder.stopNames.length - 1 && <span className={styles.seqArrow}>→</span>}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ActivityChainResultCard({ result, disabled, onOpenDrawer, onFollowUp }: Props) {
   // Local What-if state for personal mode
   const baseDrive = result.type === "activity-chain-personal" ? (result.sourceParams?.assumedDriveMinutes ?? 35) : 35;
@@ -734,11 +1042,22 @@ export function ActivityChainResultCard({ result, disabled, onOpenDrawer, onFoll
   const badge =
     liveResult.type === "activity-chain-population"
       ? { label: "群体活动链情景", cls: styles.badgeScenario }
-      : liveResult.status === "feasible"
-        ? { label: "时间可行", cls: styles.badgeFeasible }
-        : liveResult.status === "tight"
-          ? { label: "窗口偏紧", cls: styles.badgeTight }
-          : { label: "存在冲突", cls: styles.badgeConflict };
+      : liveResult.type === "activity-chain-profile"
+        ? { label: "群体结构画像", cls: styles.badgeScenario }
+        : liveResult.type === "activity-chain-modes"
+          ? { label: "多模式比选", cls: styles.badgeFeasible }
+          : liveResult.type === "activity-chain-departure-window"
+            ? {
+                label: "出发窗口扫描",
+                cls: liveResult.status === "conflict" ? styles.badgeConflict : liveResult.status === "tight" ? styles.badgeTight : styles.badgeFeasible,
+              }
+            : liveResult.type === "activity-chain-sequence"
+              ? { label: "顺路顺序优化", cls: styles.badgeFeasible }
+              : liveResult.status === "feasible"
+                ? { label: "时间可行", cls: styles.badgeFeasible }
+                : liveResult.status === "tight"
+                  ? { label: "窗口偏紧", cls: styles.badgeTight }
+                  : { label: "存在冲突", cls: styles.badgeConflict };
 
   const handleApplyPersonalFollowUp = () => {
     if (!onFollowUp || result.type !== "activity-chain-personal") return;
@@ -826,6 +1145,14 @@ export function ActivityChainResultCard({ result, disabled, onOpenDrawer, onFoll
           }}
           onApplyFollowUp={onFollowUp ? handleApplyPopFollowUp : undefined}
         />
+      ) : liveResult.type === "activity-chain-modes" ? (
+        <ModesBody result={liveResult} />
+      ) : liveResult.type === "activity-chain-departure-window" ? (
+        <DepartureWindowBody result={liveResult} />
+      ) : liveResult.type === "activity-chain-profile" ? (
+        <ProfileBody result={liveResult} />
+      ) : liveResult.type === "activity-chain-sequence" ? (
+        <SequenceBody result={liveResult} />
       ) : null}
 
       {liveResult.followUps.length > 0 && onFollowUp && (

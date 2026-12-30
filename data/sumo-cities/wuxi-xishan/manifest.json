@@ -1,0 +1,15 @@
+{
+  "id": "wuxi-xishan",
+  "name": "无锡锡山区（城市级路网）",
+  "bbox": [
+    31.5,
+    120.2,
+    31.665,
+    120.545
+  ],
+  "edgeCount": 12004,
+  "signalCount": 337,
+  "tripCount": 4500,
+  "waterPolygons": 363,
+  "parkPolygons": 240
+}

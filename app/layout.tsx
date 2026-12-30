@@ -14,9 +14,9 @@ const notoSansMono = Noto_Sans_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Traffic Pi",
-  description: "MCP-powered traffic simulation agent",
-  applicationName: "Traffic Pi",
+  title: "BeTrend · 行势",
+  description: "Behavior in Transportation and Environment Dynamics — 交通行为与环境动态智能推演平台",
+  applicationName: "BeTrend · 行势",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Traffic Pi",
+    title: "BeTrend · 行势",
   },
   formatDetection: {
     telephone: false,

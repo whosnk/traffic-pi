@@ -1,7 +1,11 @@
 import {
+  analyzeDepartureWindow,
+  compareActivityChainModes,
   evaluatePersonalActivityChain,
   formatClock,
+  optimizeStopSequence,
   parseClockMinutes,
+  profilePopulationActivityChains,
   simulatePopulationActivityChain,
 } from "./activity-chain-core.mjs";
 
@@ -29,6 +33,24 @@ export type ActivityMapStop = {
   status: "ok" | "conflict";
 };
 
+export type ActivityRouteMapData = {
+  mode: "route";
+  center: [number, number];
+  zoom: number;
+  stops: ActivityMapStop[];
+  routeCoordinates: [number, number][];
+  altRouteCoordinates: [number, number][];
+  routeSource?: "osrm" | "fallback";
+};
+
+export type ActivityZoneMapData = {
+  mode: "zone";
+  center: [number, number];
+  zoom: number;
+  polygon: [number, number][];
+  areaName: string;
+};
+
 export type ActivityScenarioPlan = {
   id: string;
   title: string;
@@ -49,9 +71,15 @@ export type ActivityScenarioPlan = {
 export type PersonalActivitySourceParams = {
   departureTime: string;
   originName: string;
+  originLng?: number;
+  originLat?: number;
   parkingWalkMinutes: number;
   delayMinutes: number;
   assumedDriveMinutes: number;
+  routeCoordinates?: [number, number][];
+  altRouteCoordinates?: [number, number][];
+  routeSource?: "osrm" | "fallback";
+  routeDistanceKm?: number;
   activities: {
     name: string;
     location?: string;
@@ -74,14 +102,7 @@ export type PersonalActivityChainResult = {
   plans: ActivityScenarioPlan[];
   recommendedPlanId: string;
   assumptionsNote: string;
-  map: {
-    mode: "route";
-    center: [number, number];
-    zoom: number;
-    stops: ActivityMapStop[];
-    routeCoordinates: [number, number][];
-    altRouteCoordinates: [number, number][];
-  };
+  map: ActivityRouteMapData;
   followUps: string[];
   sourceParams?: PersonalActivitySourceParams;
 };
@@ -118,20 +139,153 @@ export type PopulationActivityChainResult = {
   groups: PopulationScenarioGroup[];
   departureSeries: { slot: string; baseline: number; staggered: number }[];
   tradeoffWarning: string;
-  map: {
-    mode: "zone";
-    center: [number, number];
-    zoom: number;
-    polygon: [number, number][];
-    areaName: string;
-  };
+  map: ActivityZoneMapData;
   followUps: string[];
   sourceParams?: PopulationActivitySourceParams;
 };
 
-export type ActivityChainToolResult = PersonalActivityChainResult | PopulationActivityChainResult;
+export type ActivityModeOption = {
+  id: string;
+  name: string;
+  badge: string;
+  p50Minutes: number;
+  p85Minutes: number;
+  onTimeProbabilityPct: number;
+  costYuan: number;
+  co2Kg: number;
+  riskNote: string;
+  departureClock: string;
+  arrivalP50Clock: string;
+};
 
-export { evaluatePersonalActivityChain, formatClock, parseClockMinutes, simulatePopulationActivityChain };
+export type ModeComparisonResult = {
+  type: "activity-chain-modes";
+  title: string;
+  status: "feasible" | "tight" | "conflict";
+  headline: string;
+  attributionTags: string[];
+  originName: string;
+  destinationName: string;
+  distanceKm: number;
+  departureClock: string;
+  deadlineClock: string;
+  budgetMinutes: number;
+  recommendedModeId: string;
+  modes: ActivityModeOption[];
+  map: ActivityRouteMapData;
+  followUps: string[];
+};
+
+export type DepartureWindowSlot = {
+  offsetMinutes: number;
+  departureClock: string;
+  estimatedDriveMin: number;
+  arrivalClock: string;
+  bufferMinutes: number;
+  onTimeProbabilityPct: number;
+  status: "safe" | "tight" | "late";
+};
+
+export type DepartureWindowResult = {
+  type: "activity-chain-departure-window";
+  title: string;
+  status: "feasible" | "tight" | "conflict";
+  headline: string;
+  attributionTags: string[];
+  originName: string;
+  destinationName: string;
+  plannedDepartureClock: string;
+  deadlineClock: string;
+  criticalLatestDepartureClock: string | null;
+  intermediateMinutes: number;
+  parkingWalkMinutes: number;
+  slots: DepartureWindowSlot[];
+  map: ActivityRouteMapData;
+  followUps: string[];
+};
+
+export type PopulationChainPattern = {
+  id: string;
+  pattern: string;
+  sharePct: number;
+  count: number;
+  avgStops: number;
+  avgDurationMin: number;
+  flexibility: "rigid" | "moderate" | "high";
+  example: string;
+};
+
+export type PopulationFlexibilityTier = {
+  id: "rigid" | "moderate" | "high";
+  label: string;
+  sharePct: number;
+  count: number;
+  note: string;
+};
+
+export type PopulationProfileResult = {
+  type: "activity-chain-profile";
+  title: string;
+  status: "scenario";
+  headline: string;
+  attributionTags: string[];
+  areaName: string;
+  timeWindow: string;
+  totalTravelers: number;
+  staggerPoolCount: number;
+  peakConcentrationPct: number;
+  chainPatterns: PopulationChainPattern[];
+  flexibilityTiers: PopulationFlexibilityTier[];
+  recommendations: string[];
+  map: ActivityZoneMapData;
+  followUps: string[];
+};
+
+export type StopSequenceResult = {
+  type: "activity-chain-sequence";
+  title: string;
+  status: "feasible" | "tight";
+  headline: string;
+  attributionTags: string[];
+  departureClock: string;
+  orderChanged: boolean;
+  originalOrder: {
+    stopNames: string[];
+    distanceKm: number;
+    driveMinutes: number;
+  };
+  optimizedOrder: {
+    stopNames: string[];
+    distanceKm: number;
+    driveMinutes: number;
+  };
+  savings: {
+    distanceKm: number;
+    durationMinutes: number;
+    improvedPct: number;
+  };
+  map: ActivityRouteMapData;
+  followUps: string[];
+};
+
+export type ActivityChainToolResult =
+  | PersonalActivityChainResult
+  | PopulationActivityChainResult
+  | ModeComparisonResult
+  | DepartureWindowResult
+  | PopulationProfileResult
+  | StopSequenceResult;
+
+export {
+  analyzeDepartureWindow,
+  compareActivityChainModes,
+  evaluatePersonalActivityChain,
+  formatClock,
+  optimizeStopSequence,
+  parseClockMinutes,
+  profilePopulationActivityChains,
+  simulatePopulationActivityChain,
+};
 
 export function extractActivityChainResult(value: unknown, depth = 0): ActivityChainToolResult | null {
   if (depth > 6 || value == null) return null;
@@ -155,7 +309,11 @@ export function extractActivityChainResult(value: unknown, depth = 0): ActivityC
   const obj = value as Record<string, unknown>;
   if (
     (obj.type === "activity-chain-personal" && Array.isArray(obj.plans)) ||
-    (obj.type === "activity-chain-population" && Array.isArray(obj.groups))
+    (obj.type === "activity-chain-population" && Array.isArray(obj.groups)) ||
+    (obj.type === "activity-chain-modes" && Array.isArray(obj.modes)) ||
+    (obj.type === "activity-chain-departure-window" && Array.isArray(obj.slots)) ||
+    (obj.type === "activity-chain-profile" && Array.isArray(obj.chainPatterns)) ||
+    (obj.type === "activity-chain-sequence" && typeof obj.optimizedOrder === "object" && obj.optimizedOrder !== null)
   ) {
     return obj as unknown as ActivityChainToolResult;
   }

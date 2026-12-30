@@ -1508,7 +1508,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontFamily: "var(--font-mono)" }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: isMobile ? 7 : 10, minWidth: 0, flex: 1, lineHeight: 1.4, overflow: "hidden" }}>
                 <span className="traffic-signal-mark" aria-hidden="true"><i /><i /><i /></span>
-                <span style={{ fontSize: isMobile ? 16 : 22, color: "var(--text)", fontWeight: 700 }}>Traffic Pi · 交通智能体</span>
+                <span style={{ fontSize: isMobile ? 16 : 22, color: "var(--text)", fontWeight: 700 }}>BeTrend · 行势</span>
                 <NewSessionUpdateLink label={(version) => t("appUpdate.releaseNotes", { version })} />
               </div>
               <div style={{ display: isMobile ? "none" : "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, flexShrink: 0 }}>

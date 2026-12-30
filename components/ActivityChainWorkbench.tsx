@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowRight, CalendarClock, GitCompareArrows, Layers, Route, Send, Sparkles, Users } from "lucide-react";
+import { ArrowRight, CalendarClock, LayoutGrid, Layers, Send, Sparkles, Users } from "lucide-react";
 import {
   ACTIVITY_CHAIN_CATEGORIES,
   ACTIVITY_CHAIN_SKILLS,
@@ -15,10 +15,8 @@ import {
 import styles from "./ActivityChainWorkbench.module.css";
 
 const SKILL_ICONS: Record<string, typeof CalendarClock> = {
-  "activity-chain-diagnose": CalendarClock,
-  "activity-chain-replan": Route,
-  "population-chain-profile": Users,
-  "chain-stagger-simulation": GitCompareArrows,
+  "activity-chain-personal": CalendarClock,
+  "activity-chain-population": Users,
 };
 
 function HighlightedPrompt({ text }: { text: string }) {
@@ -87,9 +85,9 @@ export function ActivityChainWorkbench({
           <div className={styles.heroCopy}>
             <div className={styles.eyebrow}>
               <Layers size={14} aria-hidden="true" />
-              <span>专题工作台 · 活动出行链</span>
+              <span>交通智能体 · 智能行程推演工作台</span>
             </div>
-            <h1 id="activity-chain-workbench-title">活动出行链工作台</h1>
+            <h1 id="activity-chain-workbench-title">智能行程推演工作台</h1>
             <p>
               以「活动与时间窗」为主线，融合个人行程约束重排与群体错峰仿真对照，覆盖约束诊断 → 延误重排 →
               群体活动链画像 → 错峰与配时联合验证，回答“还来得及吗、改期代价是什么、一批人一起调整会不会更堵”。
@@ -124,31 +122,38 @@ export function ActivityChainWorkbench({
         <div className={styles.columns}>
           <section className={styles.skillsPanel} aria-label="技能与预置问题">
             <header className={styles.panelHeader}>
-              <div>
-                <h2>技能与预置问题</h2>
-                <p>点击示例问题填入右侧，蓝色文字为可修改参数槽，编辑后点击「进入对话」。</p>
+              <div className={styles.panelHeaderLeft}>
+                <span className={styles.panelIcon} aria-hidden="true">
+                  <LayoutGrid size={16} />
+                </span>
+                <div>
+                  <h2>技能与预置问题</h2>
+                  <p>点击示例问题填入右侧，高亮参数槽可直接修改，编辑后点击「进入对话」。</p>
+                </div>
               </div>
               <span className={styles.countMeta}>
                 {visibleSkills.length} 项技能 · {totalPrompts} 个问题
               </span>
             </header>
 
-            <div className={styles.filters} role="tablist" aria-label="活动链技能分类">
-              {ACTIVITY_CHAIN_CATEGORIES.map(item => (
-                <button
-                  key={item}
-                  type="button"
-                  role="tab"
-                  aria-selected={category === item}
-                  className={styles.filterBtn}
-                  onClick={() => setCategory(item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
+            {ACTIVITY_CHAIN_SKILLS.length > 1 && (
+              <div className={styles.filters} role="tablist" aria-label="活动链技能分类">
+                {ACTIVITY_CHAIN_CATEGORIES.map(item => (
+                  <button
+                    key={item}
+                    type="button"
+                    role="tab"
+                    aria-selected={category === item}
+                    className={styles.filterBtn}
+                    onClick={() => setCategory(item)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            )}
 
-            <div className={styles.skillGrid}>
+            <div className={`${styles.skillGrid} ${visibleSkills.length === 1 ? styles.skillGridSingle : ""}`}>
               {visibleSkills.map(skill => {
                 const Icon = SKILL_ICONS[skill.id] ?? CalendarClock;
                 const isSelected = activeSkill.id === skill.id;
@@ -164,13 +169,12 @@ export function ActivityChainWorkbench({
                       </span>
                       <div className={styles.skillMeta}>
                         <div className={styles.skillTitleRow}>
-                          <strong>{skill.title}</strong>
+                          <strong>{skill.title.replace(" Skill", "")}</strong>
                           <span className={styles.skillBadge} data-category={skill.category}>
                             {skill.badge}
                           </span>
                         </div>
                         <p>{skill.summary}</p>
-                        <code className={styles.skillId}>{skill.id}</code>
                       </div>
                     </div>
 
@@ -201,8 +205,8 @@ export function ActivityChainWorkbench({
               <div className={styles.editorTitle}>
                 <Sparkles size={15} aria-hidden="true" />
                 <div>
-                  <strong>活动链助手</strong>
-                  <span>活动出行链 · 问题编辑区</span>
+                  <strong>交通智能体</strong>
+                  <span>行程推演技能 · 问题编辑区</span>
                 </div>
               </div>
               <span className={styles.modeChip}>对话优先</span>
@@ -248,7 +252,7 @@ export function ActivityChainWorkbench({
 
             <div className={styles.editorHintRow}>
               <span>
-                蓝色文字为可修改待填项
+                高亮参数槽可直接修改
                 {remainingSlots > 0 ? `（当前含 ${remainingSlots} 处）` : "（已全部自定义）"}
               </span>
               {draft && (

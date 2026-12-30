@@ -17,6 +17,11 @@ export interface SumoScenarioPackage {
 }
 
 export function listBuiltinSumoScenarios(repoRoot = process.cwd()): SumoScenarioPackage[] {
+  const wxDir = resolve(repoRoot, "data/sumo-cities/wuxi-xishan");
+  const wxNet = resolve(wxDir, "xishan.net.xml");
+  const wxRou = resolve(wxDir, "xishan.rou.xml");
+  const wxWater = resolve(wxDir, "water.geojson");
+  const wxParks = resolve(wxDir, "parks.geojson");
   const cqDir = resolve(repoRoot, "data/sumo-cities/chongqing-yuzhong");
   const cqNet = resolve(cqDir, "yuzhong.net.xml");
   const cqRou = resolve(cqDir, "yuzhong.rou.xml");
@@ -26,10 +31,23 @@ export function listBuiltinSumoScenarios(repoRoot = process.cwd()): SumoScenario
   const xinlianNet = resolve(repoRoot, "data/highway/xinlian/sumo/xinlian.net.xml");
   return [
     {
+      id: "wuxi-xishan",
+      name: "无锡锡山及主城（全域路网）",
+      description: "覆盖约 600 km² 无锡主城与锡山全域（梁溪、滨湖、惠山南、新吴北至东亭、东北塘、锡北、东港、锡山经开区、荟聚、锡东新城、无锡东站、鹅湖与羊尖）真实路网与高峰车流，支持宏微观无缝缩放。",
+      tags: ["城市级", "微观推演", "无锡锡山", "实时路网"],
+      builtIn: true,
+      netFile: wxNet,
+      routeFile: wxRou,
+      waterFile: existsSync(wxWater) ? wxWater : undefined,
+      parksFile: existsSync(wxParks) ? wxParks : undefined,
+      defaultWarmupSteps: 180,
+      available: existsSync(wxNet) && existsSync(wxRou),
+    },
+    {
       id: "chongqing-yuzhong",
-      name: "重庆渝中半岛（城市级纯 SUMO）",
-      description: "完整渝中半岛 + 长江/嘉陵江跨江桥梁真实 OSM 路网、开源水系绿地与高峰车流，支持宏观全城拥堵态势到微观车道级车身无缝缩放。",
-      tags: ["城市级", "纯 SUMO", "重庆渝中", "开源 OSM"],
+      name: "重庆渝中半岛（城市级路网）",
+      description: "完整渝中半岛 + 长江/嘉陵江跨江桥梁真实路网、城市水系绿地与高峰车流，支持宏观全城拥堵态势到微观车道级车身无缝缩放。",
+      tags: ["城市级", "微观推演", "重庆渝中", "实时路网"],
       builtIn: true,
       netFile: cqNet,
       routeFile: cqRou,
@@ -41,18 +59,18 @@ export function listBuiltinSumoScenarios(repoRoot = process.cwd()): SumoScenario
     },
     {
       id: "arterial-grid",
-      name: "城市信控干道示范场景（纯 SUMO）",
+      name: "城市信控干道示范场景",
       description: "3×2 多路口信控干道网络，内置 6 个实时信号路口与高峰走廊需求，支持信号热修改、快照回滚与错峰实证。",
-      tags: ["纯 SUMO", "多路口信控", "高峰排队", "错峰实证"],
+      tags: ["微观推演", "多路口信控", "高峰排队", "错峰实证"],
       builtIn: true,
       defaultWarmupSteps: 90,
       available: true,
     },
     {
       id: "xinlian-highway",
-      name: "新联高速示范场景（纯 SUMO）",
-      description: "基于真实新联高速 .net.xml 路网的主线-匝道交织微观仿真场景，支持拥堵检测与车流指标采集。",
-      tags: ["纯 SUMO", "高速公路", "真实路网"],
+      name: "新联高速示范场景",
+      description: "基于真实新联高速路网的主线-匝道交织微观推演场景，支持拥堵检测与车流指标采集。",
+      tags: ["微观推演", "高速公路", "真实路网"],
       builtIn: true,
       netFile: xinlianNet,
       defaultWarmupSteps: 60,
@@ -75,7 +93,10 @@ export function resolveScenarioLoadRequest(
   defaultWarmupSteps: number;
 } {
   const builtins = listBuiltinSumoScenarios(repoRoot);
-  const defaultId = builtins.find((s) => s.id === "chongqing-yuzhong" && s.available)?.id ?? "arterial-grid";
+  const defaultId =
+    builtins.find((s) => s.id === "wuxi-xishan" && s.available)?.id ??
+    builtins.find((s) => s.id === "chongqing-yuzhong" && s.available)?.id ??
+    "arterial-grid";
   const requestedId = input.scenarioId?.trim() || defaultId;
   const matched = builtins.find((s) => s.id === requestedId);
   if (matched) {

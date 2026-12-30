@@ -65,24 +65,24 @@ export function TrafficWorkspace({ open, agentBusy, view: parentView, requestedS
   const context = useSimtrendContext(contextKey);
   const switchReason = () => scenarioSwitchReason({ mitigationBusy: mitigationStore.switchBlocked(), detectionBusy: congestionStore.busy(), agentBusy });
   const title = {
-    abstreet: "仿真工作台",
-    "smart-canvas": twin ? (twin.result ? "渝中 · SUMO 局部回放" : "渝中 · SUMO 局部静态预览") : "智慧交通画布",
-    "activity-chain": "活动出行链",
-    sumo: "仿真实验",
-    gis: "分析与报告",
+    abstreet: "城市路网推演工作台",
+    "smart-canvas": twin ? (twin.result ? "渝中 · 局部微观回放" : "渝中 · 局部静态预览") : "城市路网画布",
+    "activity-chain": "智能行程推演",
+    sumo: "批量实验台",
+    gis: "空间分析与报告",
   }[view];
   return <section id="traffic-workspace" className="traffic-workspace" data-open={open} data-view={view} inert={!open} aria-hidden={!open} aria-label="交通工作区">
     <header className="traffic-workspace-header">
-      <div><small>TRAFFIC PI</small><strong>{title}</strong><span>{twin
-        ? `A/B Street 全城已暂停 · 仅显示 ${twin.subnetwork.hops} 跳子网`
-        : view === "gis" ? "空间分析与图层 · GIS" : view === "abstreet" ? (abstreetMode === "sumo-canvas" ? "纯 SUMO (libsumo) · 零瓦片矢量实时画布" : abstreetMode === "workbench" ? "专题工作台 · 拥堵检测 / 信控优化 / SUMO 仿真" : "A/B Street 备用仿真画布") : view === "smart-canvas" ? "MapLibre 2.5D · libsumo 局部精准仿真" : view === "activity-chain" ? "专题工作台 · 个人行程重排与群体错峰仿真" : view === "sumo" ? `${context?.scenarioName ?? "选择实验场景"} · SUMO` : "按场景选择可视化与计算能力"}</span></div>
+      <div><small>BETREND · 行势</small><strong>{title}</strong><span>{twin
+        ? `全城已暂停 · 仅显示 ${twin.subnetwork.hops} 跳局部子网`
+        : view === "gis" ? "空间分析与图层 · GIS" : view === "abstreet" ? (abstreetMode === "sumo-canvas" ? "实时矢量路网 · 微观推演画布" : abstreetMode === "workbench" ? "交通智能体 · 拥堵检测 / 信控优化 / 错峰实证技能" : "备用推演画布") : view === "smart-canvas" ? "局部精细微观推演" : view === "activity-chain" ? "交通智能体 · 个人行程重排与群体错峰技能" : view === "sumo" ? `${context?.scenarioName ?? "选择实验场景"} · 批量实验` : "按场景选择可视化与计算能力"}</span></div>
       <div className="traffic-workspace-actions">
-        {twin && <button type="button" onClick={() => setInspection(null)}>← 返回 A/B Street 静帧</button>}
+        {twin && <button type="button" onClick={() => setInspection(null)}>← 返回全城视图</button>}
         {!twin && view === "abstreet" && abstreetMode === "abstreet-canvas" && onOpenSimulationCanvas && (
-          <button type="button" onClick={onOpenSimulationCanvas}>切回纯 SUMO 画布</button>
+          <button type="button" onClick={onOpenSimulationCanvas}>切回实时路网画布</button>
         )}
         {!twin && view === "abstreet" && abstreetMode !== "workbench" && onBackToSimulationWorkbench && (
-          <button type="button" onClick={onBackToSimulationWorkbench}>← 仿真工作台</button>
+          <button type="button" onClick={onBackToSimulationWorkbench}>← 路网推演工作台</button>
         )}
         <button type="button" onClick={onToggleChat} aria-expanded={chatOpen}>对话</button>
         <button type="button" onClick={onToggleResults} aria-expanded={resultsOpen} title={resultCount ? `${resultCount} 条新结果` : undefined}>

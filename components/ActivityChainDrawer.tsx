@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap, Marker as MapLibreMarker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
-  createActivityChainMapStyle,
+  getActivityChainMapStyleUrl,
   type ActivityChainBasemap,
 } from "@/lib/activity-chain-map-style";
 import type { ActivityChainToolResult } from "@/lib/activity-chain-engine";
@@ -16,9 +16,16 @@ interface Props {
   onClose: () => void;
 }
 
+const BASEMAP_ORDER: ActivityChainBasemap[] = ["liberty", "positron", "dark"];
+const BASEMAP_LABEL: Record<ActivityChainBasemap, string> = {
+  liberty: "标准彩绘",
+  positron: "浅灰极简",
+  dark: "暗夜大屏",
+};
+
 export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
   const [fullscreen, setFullscreen] = useState(false);
-  const [basemap, setBasemap] = useState<ActivityChainBasemap>("amap");
+  const [basemap, setBasemap] = useState<ActivityChainBasemap>(isDark ? "dark" : "liberty");
   const [mapNotice, setMapNotice] = useState<string | null>(null);
   const [focusedStopIndex, setFocusedStopIndex] = useState<number | null>(null);
   const [selectedPlanId, setSelectedPlanId] = useState<string>(() =>
@@ -60,7 +67,7 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
 
       const map = new maplibre.Map({
         container: mapContainerRef.current,
-        style: createActivityChainMapStyle(isDark, basemap),
+        style: getActivityChainMapStyleUrl(isDark, basemap),
         center: result.map.center,
         zoom: result.map.zoom,
         attributionControl: false,
@@ -74,13 +81,13 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
       observer.observe(mapContainerRef.current);
 
       map.on("error", () => {
-        setMapNotice("在线底图瓦片加载受限，路径与活动节点仍正常展示。");
+        setMapNotice("在线矢量底图加载受限，路径与活动节点仍正常展示。");
       });
 
       const addOverlayLayers = () => {
         if (disposed) return;
 
-        if (result.type === "activity-chain-personal") {
+        if (result.map.mode === "route") {
           const primaryCoords = result.map.routeCoordinates;
           const altCoords = result.map.altRouteCoordinates;
 
@@ -120,7 +127,7 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
                 "line-color": "#10b981",
                 "line-width": 3.5,
                 "line-dasharray": [2, 2],
-                "line-opacity": 0.88,
+                "line-opacity": 0.85,
               },
             });
           }
@@ -161,6 +168,7 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
               .addTo(map);
             markers.push(marker);
           }
+          for (const pt of primaryCoords) bounds.extend(pt);
           if (!bounds.isEmpty()) {
             map.fitBounds(bounds, { padding: 48, maxZoom: 14.5, duration: 0 });
           }
@@ -245,14 +253,18 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
         ? "0 0 0 5px rgba(37, 99, 235, 0.32), 0 4px 12px rgba(15, 23, 42, 0.4)"
         : "0 2px 8px rgba(15, 23, 42, 0.35)";
     }
-    if (map && result.type === "activity-chain-personal") {
+    if (map && result.map.mode === "route") {
       if (focusedStopIndex !== null) {
         const target = result.map.stops.find((s) => s.index === focusedStopIndex);
         if (target) {
           map.easeTo({ center: [target.lng, target.lat], zoom: Math.max(map.getZoom(), 14), duration: 360 });
         }
       }
-      if (map.getLayer("ac-primary-route-line") && map.getLayer("ac-alt-route-line")) {
+      if (
+        result.type === "activity-chain-personal" &&
+        map.getLayer("ac-primary-route-line") &&
+        map.getLayer("ac-alt-route-line")
+      ) {
         const isOriginal = selectedPlanId === "original";
         map.setPaintProperty("ac-primary-route-line", "line-opacity", isOriginal ? 0.95 : 0.32);
         map.setPaintProperty("ac-alt-route-line", "line-opacity", isOriginal ? 0.35 : 0.95);
@@ -272,6 +284,10 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
       ? result.plans.find((p) => p.id === selectedPlanId) ?? result.plans[0]
       : null;
 
+  const cycleBasemap = () => {
+    setBasemap((prev) => BASEMAP_ORDER[(BASEMAP_ORDER.indexOf(prev) + 1) % BASEMAP_ORDER.length]);
+  };
+
   return (
     <aside
       className={`${styles.drawer} ${fullscreen ? styles.drawerFullscreen : ""}`}
@@ -280,16 +296,16 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
       <div className={styles.header}>
         <div className={styles.headerTitleWrap}>
           <h2 className={styles.headerTitle}>{result.title}</h2>
-          <span className={styles.headerSub}>地图与时间轴</span>
+          <span className={styles.headerSub}>地图与详情</span>
         </div>
         <div className={styles.headerActions}>
           <button
             type="button"
             className={styles.iconBtn}
-            onClick={() => setBasemap((prev) => (prev === "amap" ? "osm" : "amap"))}
-            title="切换底图源（高德中文 / OpenStreetMap）"
+            onClick={cycleBasemap}
+            title="切换矢量底图风格（标准彩绘 / 浅灰极简 / 暗夜大屏）"
           >
-            {basemap === "amap" ? "高德底图" : "OSM 底图"}
+            {BASEMAP_LABEL[basemap]}
           </button>
           <button
             type="button"
@@ -331,17 +347,35 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
           </div>
         )}
         <div className={styles.mapLegend}>
-          {result.type === "activity-chain-personal" ? (
-            <>
+          {result.map.mode === "route" ? (
+            result.type === "activity-chain-sequence" ? (
+              <>
+                <span className={styles.legendItem}>
+                  <span className={styles.legendLinePrimary} />
+                  最优顺路路径
+                </span>
+                <span className={styles.legendItem}>
+                  <span className={styles.legendLineAlt} />
+                  原顺序绕行路径
+                </span>
+              </>
+            ) : result.type === "activity-chain-personal" ? (
+              <>
+                <span className={styles.legendItem}>
+                  <span className={styles.legendLinePrimary} />
+                  原计划链路径
+                </span>
+                <span className={styles.legendItem}>
+                  <span className={styles.legendLineAlt} />
+                  直达/备选路径
+                </span>
+              </>
+            ) : (
               <span className={styles.legendItem}>
                 <span className={styles.legendLinePrimary} />
-                原计划链路径
+                {result.map.routeSource === "osrm" ? "真实路网路径" : "起讫点参考路径"}
               </span>
-              <span className={styles.legendItem}>
-                <span className={styles.legendLineAlt} />
-                直达/备选路径
-              </span>
-            </>
+            )
           ) : (
             <span className={styles.legendItem}>
               <span className={styles.legendZone} />
@@ -428,6 +462,76 @@ export function ActivityChainDrawer({ result, isDark, onClose }: Props) {
               <div className={styles.noteBox}>{result.tradeoffWarning}</div>
             )}
           </>
+        ) : result.type === "activity-chain-modes" ? (
+          <div className={styles.groupGrid}>
+            {result.modes.map((m) => (
+              <div key={m.id} className={styles.groupCard}>
+                <div className={styles.groupTop}>
+                  <span className={styles.groupName}>{m.name}</span>
+                  <span className={styles.groupDelta}>准点 {m.onTimeProbabilityPct}%</span>
+                </div>
+                <div className={styles.groupMetrics}>
+                  <span>P50：{m.p50Minutes} 分钟</span>
+                  <span>P85：{m.p85Minutes} 分钟</span>
+                  <span>费用：¥{m.costYuan}</span>
+                  <span>碳排：{m.co2Kg} kg</span>
+                </div>
+                <div className={styles.groupNote}>{m.riskNote}</div>
+              </div>
+            ))}
+          </div>
+        ) : result.type === "activity-chain-departure-window" ? (
+          <div className={styles.stepList}>
+            {result.slots.map((s) => (
+              <div
+                key={s.departureClock}
+                className={`${styles.stepItem} ${s.status === "late" ? styles.stepConflict : ""}`}
+              >
+                <span className={styles.stepClock}>{s.departureClock}</span>
+                <div className={styles.stepMain}>
+                  <span className={styles.stepLabel}>
+                    预计到达 {s.arrivalClock}（准点率 {s.onTimeProbabilityPct}%）
+                  </span>
+                  <span className={styles.stepDetail}>
+                    估算车程 {s.estimatedDriveMin} 分钟 · {s.bufferMinutes >= 0 ? `富余 ${s.bufferMinutes} 分钟` : `迟到 ${Math.abs(s.bufferMinutes)} 分钟`}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : result.type === "activity-chain-profile" ? (
+          <div className={styles.groupGrid}>
+            {result.chainPatterns.map((p) => (
+              <div key={p.id} className={styles.groupCard}>
+                <div className={styles.groupTop}>
+                  <span className={styles.groupName}>{p.pattern}</span>
+                  <span className={styles.groupDelta}>{p.sharePct}%</span>
+                </div>
+                <div className={styles.groupMetrics}>
+                  <span>人数：{p.count.toLocaleString()}</span>
+                  <span>均耗时：{p.avgDurationMin} 分</span>
+                </div>
+                <div className={styles.groupNote}>{p.example}</div>
+              </div>
+            ))}
+          </div>
+        ) : result.type === "activity-chain-sequence" ? (
+          <div className={styles.stepList}>
+            {result.map.stops.map((stop) => (
+              <button
+                key={stop.index}
+                type="button"
+                onClick={() => setFocusedStopIndex(stop.index)}
+                className={`${styles.stepItem} ${focusedStopIndex === stop.index ? styles.stepActive : ""}`}
+              >
+                <span className={styles.stepClock}>{stop.time}</span>
+                <div className={styles.stepMain}>
+                  <span className={styles.stepLabel}>{stop.index}. {stop.name}</span>
+                  <span className={styles.stepDetail}>{stop.activity}</span>
+                </div>
+              </button>
+            ))}
+          </div>
         ) : null}
       </div>
     </aside>

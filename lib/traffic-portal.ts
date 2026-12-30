@@ -15,12 +15,12 @@ export type PortalTarget = {
 
 export const PORTAL_SCENES = {
   urban: {
-    title: "重庆渝中半岛",
+    title: "无锡锡山区",
     target: { view: "abstreet", scenarioId: "abstreet:chongqing-yuzhong", openChat: true },
     suggestions: [
-      ["拥堵分析", "帮我找出渝中半岛当前排队最严重的路段，并在地图上定位。"],
-      ["信控优化", "分析一处拥堵路口的信号配时，给出可供验证的调整方案。"],
-      ["方案推演", "选择一个拥堵点，比较原方案和候选方案对周边路网的影响。"],
+      ["拥堵分析", "帮我找出无锡锡山区当前排队最严重的路段，并在地图上定位。"],
+      ["信控优化", "分析锡山区一处拥堵路口的信号配时，给出可供验证的调整方案。"],
+      ["方案推演", "选择一个锡山区拥堵点，比较原方案和候选方案对周边路网的影响。"],
       ["治理报告", "根据已有的治理记录，整理诊断依据、验证效果和最终决策。"],
     ],
   },
@@ -39,20 +39,19 @@ export type PortalScene = keyof typeof PORTAL_SCENES;
 const urban = PORTAL_SCENES.urban.target;
 
 export const PORTAL_APPS = [
-  { id: "urban", group: "路况分析", title: "城市交通洞察", detail: "渝中半岛 · 路网态势", target: urban },
-  { id: "cause", group: "路况分析", title: "拥堵溯源", detail: "瓶颈定位 · 排队回溢", target: { ...urban, prefillPrompt: "/skill:traffic-congestion 请检测重庆渝中半岛的拥堵道路，对首位拥堵点进行局部仿真溯源，解释最可能的原因和依据。" } },
-  { id: "signal", group: "治理推演", title: "智能信控优化", detail: "相位分析 · 配时优化", target: { ...urban, prefillPrompt: "/skill:traffic-signal-analysis 分析当前拥堵的信控路口，比较各进口排队和放行时间，提出配时调整建议。" } },
-  { id: "compare", group: "治理推演", title: "交通治理推演", detail: "候选方案 · 同秒对照", target: { ...urban, prefillPrompt: "/skill:traffic-mitigation 对首位拥堵点进行溯源，给出缓解方案供我选择，确认后再进行同起点对照仿真。" } },
+  { id: "activity-chain", group: "治理推演", title: "智能行程推演", detail: "个人重排 · 群体错峰", target: { view: "activity-chain", openChat: false } },
+  { id: "urban", group: "路况分析", title: "城市交通洞察", detail: "无锡锡山 · 实时路网态势", target: urban },
+  { id: "cause", group: "路况分析", title: "拥堵溯源", detail: "实时路网瓶颈定位", target: { ...urban, prefillPrompt: "/skill:sumo-core 请检测无锡锡山区当前排队最严重的路段，列出前 5 处瓶颈并说明依据。" } },
+  { id: "signal", group: "治理推演", title: "智能信控优化", detail: "真实相位 · 同起点对照", target: { ...urban, prefillPrompt: "/skill:sumo-core 读取当前城市路网关键信控路口的相位方案，提出配时微调建议并用同起点快照对照验证。" } },
+  { id: "compare", group: "治理推演", title: "交通治理推演", detail: "候选方案 · 同起点对照", target: { ...urban, prefillPrompt: "/skill:sumo-core 对当前路网首位拥堵路口开展同起点状态快照对照，比较优化前后的排队与均速变化。" } },
   { id: "highway", group: "路况分析", title: "高速交通观察", detail: "新联互通 · 拥堵研判", target: { ...PORTAL_SCENES.highway.target, openChat: false } },
-  { id: "smart-canvas", group: "治理推演", title: "智慧交通画布", detail: "2.5D 路网 · 信号编辑", target: { view: "smart-canvas", openChat: true } },
-  { id: "activity-chain", group: "治理推演", title: "活动出行链", detail: "个人重排 · 群体错峰", target: { view: "activity-chain", openChat: false } },
   { id: "sumo-lab", group: "实验与成果", title: "微观仿真实验室", detail: "批量实验 · 历史任务", target: { view: "sumo", openChat: true } },
   { id: "gis-reports", group: "实验与成果", title: "空间分析与报告", detail: "GIS 图层 · 治理记录", target: { view: "gis", openChat: true, openResults: true } },
 ] as const satisfies readonly { id: string; group: string; title: string; detail: string; target: PortalTarget }[];
 
 export const PORTAL_EXAMPLES = [
   { scene: "urban", title: "绿灯多给 8 秒，排队会变短吗？", prompt: "请找一个排队明显的信控路口，检查周期不变和最小绿灯约束下能否给目标方向增加 8 秒绿灯。可行时提出对照实验，等我确认后再验证。" },
-  { scene: "urban", title: "这个路口通了，拥堵会转移到哪里？", prompt: "请对渝中半岛当前首位拥堵点提出治理方案，确认后对照原方案，重点比较上游、交叉方向与子网边界的排队变化。" },
+  { scene: "urban", title: "这个路口通了，拥堵会转移到哪里？", prompt: "请对无锡锡山区当前首位拥堵点提出治理方案，确认后对照原方案，重点比较上游、交叉方向与周边路网的排队变化。" },
   { scene: "highway", title: "匝道汇入时，主线车流有什么变化？", prompt: "请读取高速演示场景状态，说明怎样用不同播放速度观察匝道汇入前后的主线车距与交织过程。" },
 ] as const;
 

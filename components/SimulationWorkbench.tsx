@@ -101,18 +101,18 @@ export function SimulationWorkbench({
   }
 
   return (
-    <div className={styles.workbench} aria-label="城市仿真专题工作台">
+    <div className={styles.workbench} aria-label="城市路网推演工作台">
       <div className={styles.inner}>
         <section className={styles.hero} aria-labelledby="simulation-workbench-title">
           <div className={styles.heroCopy}>
             <div className={styles.eyebrow}>
               <Layers size={14} aria-hidden="true" />
-              <span>专题工作台 · 城市仿真与治理</span>
+              <span>交通智能体 · 城市路网推演工作台</span>
             </div>
-            <h1 id="simulation-workbench-title">城市仿真工作台</h1>
+            <h1 id="simulation-workbench-title">城市路网推演工作台</h1>
             <p>
-              当前场景：{activeSceneMeta.label}（{activeSceneMeta.subtitle}）。以问题驱动仿真，覆盖拥堵体检 →
-              SUMO 2跳归因溯源 → 信控与入口控流 → 同起点对照验证，仿真画布按需展开不占视野。
+              当前场景：{activeSceneMeta.label}（{activeSceneMeta.subtitle}）。由交通智能体调度微观推演技能，覆盖全网拥堵体检 →
+              信控配时求解 → 同起点状态快照对照 → 群体错峰实证。
             </p>
             <div className={styles.tags}>
               {SIMULATION_TAGS.map((tag) => (
@@ -138,7 +138,7 @@ export function SimulationWorkbench({
                     className={styles.sceneTab}
                     aria-selected={scene === key}
                   >
-                    {key === "urban" ? "重庆渝中半岛" : "新联高速"}
+                    {key === "urban" ? "无锡锡山区" : "新联高速"}
                   </button>
                 ))}
               </div>
@@ -148,7 +148,7 @@ export function SimulationWorkbench({
                 onClick={onOpenCanvas}
               >
                 <MapIcon size={14} aria-hidden="true" />
-                <span>直达仿真画布</span>
+                <span>直达路网画布</span>
               </button>
             </div>
             <div className={styles.heroVisual} aria-hidden="true">
@@ -168,7 +168,7 @@ export function SimulationWorkbench({
             <header className={styles.panelHeader}>
               <div>
                 <h2>技能与预置问题</h2>
-                <p>点击示例问题填入右侧，蓝色文字为可修改参数槽，编辑后点击「进入对话」。</p>
+                <p>点击示例问题填入右侧，高亮参数槽可直接修改，编辑后点击「进入对话」。</p>
               </div>
               <span className={styles.countMeta}>
                 {visibleSkills.length} 项技能 · {totalPrompts} 个问题
@@ -212,7 +212,6 @@ export function SimulationWorkbench({
                           </span>
                         </div>
                         <p>{skill.description}</p>
-                        <code className={styles.skillId}>{skill.skillPrefix}</code>
                       </div>
                     </div>
 
@@ -238,20 +237,20 @@ export function SimulationWorkbench({
             </div>
           </section>
 
-          <aside className={styles.editorPanel} aria-label="仿真问题编辑区">
+          <aside className={styles.editorPanel} aria-label="推演问题编辑区">
             <header className={styles.editorHeader}>
               <div className={styles.editorTitle}>
                 <Sparkles size={15} aria-hidden="true" />
                 <div>
-                  <strong>仿真助手</strong>
-                  <span>{activeSceneMeta.label} · 问题编辑区</span>
+                  <strong>交通智能体</strong>
+                  <span>路网推演技能 · 问题编辑区</span>
                 </div>
               </div>
-              <span className={styles.modeChip}>引擎就绪</span>
+              <span className={styles.modeChip}>技能就绪</span>
             </header>
 
             <p className={styles.editorLead}>
-              从一个交通问题开始。想查哪里堵、为什么堵、改配时或控流有没有效，确认后进入对话执行分析。
+              从一个交通问题开始。想查哪里堵、为什么堵、改配时或控流有没有效，确认后由交通智能体调用对应技能执行分析。
             </p>
 
             <div className={styles.editorBox}>
@@ -263,7 +262,7 @@ export function SimulationWorkbench({
                   </>
                 ) : (
                   <span className={styles.placeholder}>
-                    点击左侧预置问题，或直接输入你的拥堵检测 / 信控优化 / SUMO 仿真需求…
+                    点击左侧预置问题，或直接输入你的拥堵检测 / 信控优化 / 路网推演需求…
                   </span>
                 )}
               </div>
@@ -290,7 +289,7 @@ export function SimulationWorkbench({
 
             <div className={styles.editorHintRow}>
               <span>
-                蓝色文字为可修改待填项
+                高亮参数槽可直接修改
                 {remainingSlots > 0 ? `（当前含 ${remainingSlots} 处）` : "（已全部自定义）"}
               </span>
               {draft && (
@@ -334,7 +333,7 @@ export function SimulationWorkbench({
                   <i>3</i>进入对话
                 </li>
               </ol>
-              <small>A/B Street 引擎已在后台静默就绪；对话触发检测或点击「定位路段」时自动滑出画布。</small>
+              <small>城市级微观推演引擎已就绪；进入对话后将同步展开实时路网画布。</small>
             </div>
           </aside>
         </div>

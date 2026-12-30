@@ -17,49 +17,112 @@ async function callSumoCore(action, params = {}) {
   return data;
 }
 
-function wrap(data) {
+/**
+ * Strip heavy GeoJSON road/lane/polygon/vehicle coordinate arrays before sending
+ * over MCP stdio so large city-scale networks (e.g. Chongqing Yuzhong 3,854 edges)
+ * never overflow the stdio pipe or LLM context window.
+ */
+function summarizeForMcp(action, data) {
+  if (!data || typeof data !== "object") return data;
+
+  if (action === "load_scenario") {
+    const net = data.network ?? {};
+    const state = data.state ?? {};
+    return {
+      ok: true,
+      scenarioId: data.scenarioId,
+      scenarioName: data.scenarioName,
+      description: data.description,
+      simTime: state.simTime ?? data.simTime ?? 0,
+      networkSummary: {
+        edgeCount: Array.isArray(net.edges) ? net.edges.length : net.edgeCount ?? 0,
+        laneCount: Array.isArray(net.lanes) ? net.lanes.length : 0,
+        junctionCount: Array.isArray(net.junctions) ? net.junctions.length : 0,
+        signalCount: Array.isArray(net.signals) ? net.signals.length : 0,
+        bounds: net.bounds ?? null,
+      },
+      stateSummary: {
+        simTime: state.simTime ?? 0,
+        vehicleCount: state.vehicleCount ?? (Array.isArray(state.vehicles) ? state.vehicles.length : 0),
+        haltingVehicles: state.haltingVehicles ?? 0,
+        meanSpeedKph: state.meanSpeedKph ?? 0,
+        arrivedVehicles: state.arrivedVehicles ?? 0,
+      },
+      note: "完整道路几何与实时车辆坐标已同步至前端纯 SUMO 画布；可直接调用 sumo_detect_congestion 或 sumo_step 继续分析。",
+    };
+  }
+
+  if (action === "step") {
+    return {
+      ok: true,
+      simTime: data.simTime ?? 0,
+      vehicleCount: data.vehicleCount ?? (Array.isArray(data.vehicles) ? data.vehicles.length : 0),
+      haltingVehicles: data.haltingVehicles ?? 0,
+      meanSpeedKph: data.meanSpeedKph ?? 0,
+      arrivedVehicles: data.arrivedVehicles ?? 0,
+      congestedEdgeCount: Array.isArray(data.edgeStates)
+        ? data.edgeStates.filter(e => (e.halting ?? 0) >= 3).length
+        : 0,
+    };
+  }
+
+  if (action === "get_signal_plan" && Array.isArray(data.signals) && data.signals.length > 25) {
+    return {
+      ...data,
+      totalSignals: data.signals.length,
+      signals: data.signals.slice(0, 25),
+      truncated: true,
+      note: `共 ${data.signals.length} 处信控路口，已展示前 25 处；可传入具体 tlsId 查看单个路口完整相位。`,
+    };
+  }
+
+  return data;
+}
+
+function wrap(action, data) {
+  const compact = summarizeForMcp(action, data);
   return {
-    content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-    structuredContent: data,
+    content: [{ type: "text", text: JSON.stringify(compact, null, 2) }],
+    structuredContent: compact,
   };
 }
 
-const server = new McpServer({ name: "sumo-core", version: "1.0.0" });
+const server = new McpServer({ name: "sumo-core", version: "1.1.0" });
 
 server.registerTool(
   "sumo_list_scenarios",
   {
-    description: "列出纯 SUMO 底层仿真平台可用的标准场景包（内置示范路网与当前内核运行状态）。",
+    description: "列出纯 SUMO 底层仿真平台可用的标准场景包（包括 chongqing-yuzhong 重庆渝中半岛城市级路网、arterial-grid、xinlian-highway）与当前内核运行状态。",
     inputSchema: {},
   },
-  async () => wrap(await callSumoCore("list_scenarios")),
+  async () => wrap("list_scenarios", await callSumoCore("list_scenarios")),
 );
 
 server.registerTool(
   "sumo_load_scenario",
   {
     description:
-      "在纯 SUMO (libsumo) 仿真内核中加载指定场景包（默认 arterial-grid 城市信控干道，或 xinlian-highway，或本地自定义 .net.xml + .rou.xml），并预热到指定步数。",
+      "在纯 SUMO (libsumo) 仿真内核中加载指定场景包（默认 chongqing-yuzhong 重庆渝中半岛城市级纯 SUMO，或 arterial-grid、xinlian-highway，或本地自定义 .net.xml + .rou.xml），并预热到指定步数。",
     inputSchema: {
-      scenarioId: z.string().optional().describe("场景包 ID，例如 arterial-grid 或 xinlian-highway"),
+      scenarioId: z.string().optional().describe("场景包 ID，默认 chongqing-yuzhong（也可传 arterial-grid 或 xinlian-highway）"),
       netFile: z.string().optional().describe("自定义路网 .net.xml 路径（可选）"),
       routeFile: z.string().optional().describe("自定义需求 .rou.xml 路径（可选）"),
       seed: z.number().int().optional().describe("随机种子，默认 42"),
-      warmupSteps: z.number().int().min(0).max(600).optional().describe("加载后预热仿真秒数"),
+      warmupSteps: z.number().int().min(0).max(600).optional().describe("加载后预热仿真秒数，大路网建议 60-180"),
     },
   },
-  async params => wrap(await callSumoCore("load_scenario", params)),
+  async params => wrap("load_scenario", await callSumoCore("load_scenario", params)),
 );
 
 server.registerTool(
   "sumo_step",
   {
-    description: "推进纯 SUMO 仿真内核运行指定秒数并返回实时车辆、排队与信号灯状态。",
+    description: "推进纯 SUMO 仿真内核运行指定秒数并返回实时车辆、排队与均速摘要。",
     inputSchema: {
       steps: z.number().int().min(1).max(600).optional().describe("推进秒数，默认 10"),
     },
   },
-  async params => wrap(await callSumoCore("step", params)),
+  async params => wrap("step", await callSumoCore("step", params)),
 );
 
 server.registerTool(
@@ -71,18 +134,18 @@ server.registerTool(
       topK: z.number().int().min(1).max(20).optional().describe("返回前 K 条最拥堵路段，默认 5"),
     },
   },
-  async params => wrap(await callSumoCore("detect_congestion", params)),
+  async params => wrap("detect_congestion", await callSumoCore("detect_congestion", params)),
 );
 
 server.registerTool(
   "sumo_get_signal_plan",
   {
-    description: "读取纯 SUMO 场景中全部或指定信号灯路口（tlsId）的当前相位、周期与各相位时长。",
+    description: "读取纯 SUMO 场景中全部（前 25 处摘要）或指定信号灯路口（tlsId）的当前相位、周期与各相位时长。",
     inputSchema: {
-      tlsId: z.string().optional().describe("信号灯路口 ID；省略则返回所有信号路口"),
+      tlsId: z.string().optional().describe("信号灯路口 ID；省略则返回前 25 处信号路口"),
     },
   },
-  async params => wrap(await callSumoCore("get_signal_plan", params)),
+  async params => wrap("get_signal_plan", await callSumoCore("get_signal_plan", params)),
 );
 
 server.registerTool(
@@ -94,7 +157,7 @@ server.registerTool(
       phaseDurations: z.array(z.number().min(3).max(180)).min(2).describe("按相位顺序排列的新时长数组（秒）"),
     },
   },
-  async params => wrap(await callSumoCore("update_signal_plan", params)),
+  async params => wrap("update_signal_plan", await callSumoCore("update_signal_plan", params)),
 );
 
 server.registerTool(
@@ -108,7 +171,7 @@ server.registerTool(
       horizonSec: z.number().int().min(15).max(300).optional().describe("对照仿真时长（秒），默认 90"),
     },
   },
-  async params => wrap(await callSumoCore("compare_scenarios", params)),
+  async params => wrap("compare_scenarios", await callSumoCore("compare_scenarios", params)),
 );
 
 server.registerTool(
@@ -124,7 +187,7 @@ server.registerTool(
       seed: z.number().int().optional().describe("随机种子，默认 42"),
     },
   },
-  async params => wrap(await callSumoCore("apply_stagger_scenario", params)),
+  async params => wrap("apply_stagger_scenario", await callSumoCore("apply_stagger_scenario", params)),
 );
 
 const transport = new StdioServerTransport();

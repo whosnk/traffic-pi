@@ -1284,8 +1284,8 @@ export function AppShell() {
     if (target.view === "abstreet") {
       setAbstreetScene(scenarioId === "abstreet:highway-demo" ? "highway" : "urban");
       if (target.prefillPrompt) {
-        setAbstreetMode("workbench");
-        setTrafficWorkspaceOpen(false);
+        setAbstreetMode("sumo-canvas");
+        setTrafficWorkspaceOpen(true);
         setTrafficChatOpen(true);
       } else {
         setAbstreetMode("workbench");
@@ -1365,7 +1365,7 @@ export function AppShell() {
 
   const activeFileTab = fileTabs.find((tab) => tab.id === activeFileTabId) ?? null;
   const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
-  const windowTitle = activeCwdName ? `${activeCwdName} - Traffic Pi` : "Traffic Pi";
+  const windowTitle = activeCwdName ? `${activeCwdName} - BeTrend · 行势` : "BeTrend · 行势";
 
   useEffect(() => {
     const syncWindowTitle = () => {
@@ -2241,7 +2241,7 @@ export function AppShell() {
       )}
 
       <nav className="traffic-mode-navigation" aria-label="当前应用导航">
-        <button type="button" className="traffic-nav-brand" title="返回平台总览（切换其他应用）" aria-label="返回平台总览" onClick={() => { closeTrafficSkills(); setMobileToolbarMoreOpen(false); setActivityChainDrawer(null); setPortalOpen(true); }}>TP</button>
+        <button type="button" className="traffic-nav-brand" title="返回平台总览（切换其他应用）" aria-label="返回平台总览" onClick={() => { closeTrafficSkills(); setMobileToolbarMoreOpen(false); setActivityChainDrawer(null); setPortalOpen(true); }}>BT</button>
         <small>{activeScopeMeta.shortLabel}</small>
         <button
           type="button"
@@ -2774,7 +2774,7 @@ export function AppShell() {
             ) : (
               <div className="traffic-onboarding">
                 <span className="traffic-kicker">交通智能工作空间</span>
-                <h1>Traffic Pi <span>交通智能体</span></h1>
+                <h1>BeTrend · 行势 <span>交通智能体</span></h1>
                 <p>连接仿真软件，让交通问题从分析走向验证。</p>
                 <svg className="traffic-network" viewBox="0 0 500 80" fill="none" role="img" aria-label="交通路网示意，非实时数据">
                   <path d="M0 20H500M0 60H500M90 0V80M250 0V80M410 0V80" stroke="currentColor" strokeWidth="10" opacity=".12" />
@@ -2837,9 +2837,11 @@ export function AppShell() {
         onEnterSimulationConversation={(prompt, scenarioId) => {
           setActiveAppScope("abstreet");
           setSessionScopeFilter("abstreet");
+          setAbstreetMode("sumo-canvas");
           setScenarioRequest((current) => ({ id: scenarioId, nonce: (current?.nonce ?? 0) + 1 }));
           startFreshScopedSession();
-          setTrafficWorkspaceOpen(false);
+          setTrafficView("abstreet");
+          setTrafficWorkspaceOpen(true);
           setTrafficChatOpen(true);
           setPortalPrefill({ text: prompt });
           if (!showChat && !activeCwd) setSidebarOpen(true);

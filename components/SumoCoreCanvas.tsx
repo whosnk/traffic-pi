@@ -102,7 +102,7 @@ interface RenderVehicle {
   windshieldPolygon: [number, number][];
 }
 
-type ScenarioChoice = "chongqing-yuzhong" | "arterial-grid" | "xinlian-highway";
+type ScenarioChoice = "wuxi-xishan" | "chongqing-yuzhong" | "arterial-grid" | "xinlian-highway";
 
 interface Props {
   active: boolean;
@@ -300,6 +300,7 @@ function installUnifiedSumoRoadLayers(
   basemapId: SumoBasemapId,
   geometry: NetworkGeometry | null,
 ) {
+  if (!geometry) return;
   const style = map.getStyle();
   if (!style || !Array.isArray(style.layers)) return;
 
@@ -481,8 +482,8 @@ function installUnifiedSumoRoadLayers(
   });
 }
 
-export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
-  const [scenarioId, setScenarioId] = useState<ScenarioChoice>("chongqing-yuzhong");
+export function SumoCoreCanvas({ active }: Props) {
+  const [scenarioId, setScenarioId] = useState<ScenarioChoice>("wuxi-xishan");
   const [basemapId, setBasemapId] = useState<SumoBasemapId>("liberty");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -508,6 +509,7 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const styleLoadedRef = useRef(false);
   const deckOverlayRef = useRef<MapboxOverlay | null>(null);
   const steppingRef = useRef(false);
 
@@ -615,8 +617,8 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
       const map = new maplibre.Map({
         container: mapContainerRef.current,
         style: SUMO_BASEMAPS[basemapIdRef.current].styleUrl,
-        center: [106.556, 29.558],
-        zoom: 13.0,
+        center: [120.408, 31.590],
+        zoom: 12.8,
         pitch: 0,
         bearing: 0,
         dragRotate: false,
@@ -661,8 +663,10 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
       map.addControl(overlay as unknown as IControl);
       deckOverlayRef.current = overlay;
 
+      styleLoadedRef.current = false;
       map.on("style.load", () => {
         if (disposed) return;
+        styleLoadedRef.current = true;
         installUnifiedSumoRoadLayers(map, basemapIdRef.current, geometryRef.current);
       });
       map.on("zoom", () => setZoom(map.getZoom()));
@@ -677,6 +681,7 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
 
     return () => {
       disposed = true;
+      styleLoadedRef.current = false;
       observer?.disconnect();
       deckOverlayRef.current = null;
       mapRef.current?.remove();
@@ -689,8 +694,14 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || !geometry) return;
-    if (map.isStyleLoaded()) {
-      installUnifiedSumoRoadLayers(map, basemapId, geometry);
+    const apply = () => installUnifiedSumoRoadLayers(map, basemapId, geometry);
+    if (styleLoadedRef.current || map.isStyleLoaded()) {
+      apply();
+    } else {
+      map.once("style.load", apply);
+      return () => {
+        map.off("style.load", apply);
+      };
     }
   }, [geometry, basemapId, mapReady]);
 
@@ -700,6 +711,7 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
     const map = mapRef.current;
     if (!map || !mapReady || prevBasemapRef.current === basemapId) return;
     prevBasemapRef.current = basemapId;
+    styleLoadedRef.current = false;
     map.setStyle(SUMO_BASEMAPS[basemapId].styleUrl);
   }, [basemapId, mapReady]);
 
@@ -991,12 +1003,12 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
   const activeSignal = signals.find((s) => s.tlsId === selectedTlsId) ?? null;
 
   return (
-    <div className={styles.root} aria-label="城市级纯 SUMO 单源一体化仿真画布">
+    <div className={styles.root} aria-label="城市级一体化实时路网推演画布">
       <div className={styles.toolbar}>
         <div className={styles.toolbarGroup}>
           <select
             className={styles.select}
-            aria-label="选择纯 SUMO 场景包"
+            aria-label="选择推演场景"
             value={scenarioId}
             disabled={loading}
             onChange={(e) => {
@@ -1005,9 +1017,10 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
               void loadScenario(next);
             }}
           >
-            <option value="chongqing-yuzhong">重庆渝中半岛（城市级纯 SUMO）</option>
-            <option value="arterial-grid">城市信控干道（arterial-grid）</option>
-            <option value="xinlian-highway">新联高速（xinlian-highway）</option>
+            <option value="wuxi-xishan">无锡锡山区（城市级路网）</option>
+            <option value="chongqing-yuzhong">重庆渝中半岛（备选城市路网）</option>
+            <option value="arterial-grid">城市信控干道示范场景</option>
+            <option value="xinlian-highway">新联高速示范场景</option>
           </select>
 
           <button
@@ -1075,11 +1088,6 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
           <button type="button" className={styles.btn} disabled={loading || !frame} onClick={handleLoadSnapshot}>
             回滚快照
           </button>
-          {onSwitchToAbstreet && (
-            <button type="button" className={styles.btn} onClick={onSwitchToAbstreet}>
-              A/B Street 备用
-            </button>
-          )}
         </div>
       </div>
 
@@ -1088,7 +1096,7 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
           <div ref={mapContainerRef} className={styles.mapCanvas} />
           <div className={styles.mapOverlayTop}>
             <span className={styles.engineBadge}>
-              SUMO 单源一体化路网 ({edgeCount > 0 ? `${edgeCount} 路段` : "加载中"}) · 零双路网重影
+              一体化实时路网引擎 ({edgeCount > 0 ? `${edgeCount} 路段` : "加载中"})
             </span>
             {snapshotNotice && <span className={styles.kpiPill}>{snapshotNotice}</span>}
           </div>
@@ -1109,7 +1117,7 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
           </div>
         </div>
 
-        <aside className={styles.sidePanel} aria-label="SUMO 实时控制与分析面板">
+        <aside className={styles.sidePanel} aria-label="实时推演控制与分析面板">
           <div className={styles.sideTabs} role="tablist">
             <button
               type="button"
@@ -1151,7 +1159,7 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
                   disabled={loading || !frame}
                   onClick={handleDetectCongestion}
                 >
-                  执行全城 SUMO 拥堵检测
+                  执行全城拥堵检测
                 </button>
                 {congestionEdges.length === 0 ? (
                   <div className={styles.metaText}>当前时刻暂无显著排队路段，可点击播放或 +5s 推进仿真。</div>
@@ -1298,12 +1306,12 @@ export function SumoCoreCanvas({ active, onSwitchToAbstreet }: Props) {
                   disabled={loading}
                   onClick={handleRunStagger}
                 >
-                  {loading ? "全城 SUMO 实证运行中…" : "运行全城 SUMO 错峰实证"}
+                  {loading ? "微观错峰实证运行中…" : "运行全城错峰实证"}
                 </button>
 
                 {staggerResult && (
                   <div className={styles.resultBox}>
-                    <strong>纯 SUMO 实证结果（配对种子）</strong>
+                    <strong>微观推演实证结果（配对种子）</strong>
                     <span>
                       错峰车辆：{staggerResult.shiftedTrips} / {staggerResult.totalTrips} 辆（
                       {staggerResult.participationRatePct}% · +{staggerResult.shiftMinutes}m）

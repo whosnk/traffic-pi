@@ -315,7 +315,7 @@ export function TrafficReportButton({
             <div className={styles.layout}>
               <header className={styles.header}>
                 <div>
-                  <small>TRAFFIC PI · {tab === "completed" ? "已完成报告" : "当前分析"}</small>
+                  <small>BETREND · 行势 · {tab === "completed" ? "已完成报告" : "当前分析"}</small>
                   <h2 id="traffic-report-title">交通分析报告</h2>
                 </div>
                 <button

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Activity, ArrowRight, ArrowUp, ArrowUpRight, BookOpen, CarFront, ChevronDown, FileChartColumn, FlaskConical,
-  GitCompareArrows, History, Layers, MapPin, Moon, Pi, Radar, Route, ScanSearch,
-  Settings, SlidersHorizontal, Sun, X,
+  GitCompareArrows, History, MapPin, Moon, Radar, Route, ScanSearch,
+  Settings, SlidersHorizontal, Sun, TrendingUp, X,
 } from "lucide-react";
 import { PORTAL_APPS, PORTAL_EXAMPLES, PORTAL_ROADMAP, PORTAL_SCENES, type PortalScene, type PortalTarget } from "@/lib/traffic-portal";
 import styles from "./TrafficPortal.module.css";
@@ -22,7 +22,7 @@ type Props = {
 const groups = ["全部", ...new Set(PORTAL_APPS.map(item => item.group))];
 const icons = {
   urban: Radar, cause: ScanSearch, signal: SlidersHorizontal, compare: GitCompareArrows,
-  highway: CarFront, "smart-canvas": Layers, "activity-chain": Route, "sumo-lab": FlaskConical, "gis-reports": FileChartColumn,
+  highway: CarFront, "activity-chain": Route, "sumo-lab": FlaskConical, "gis-reports": FileChartColumn,
 };
 const topics = { urban: [Activity, SlidersHorizontal, GitCompareArrows, FileChartColumn], highway: [Activity, Route] };
 
@@ -64,8 +64,8 @@ export function TrafficPortal({ canResumeSession, light, onResumeSession, onOpen
     }}>
     <header className={styles.header}>
       <div className={styles.bar}>
-        <button className={styles.brand} onClick={() => navigate("首页")} aria-label="Traffic Pi 首页">
-          <Pi size={30} strokeWidth={3} />Traffic Pi
+        <button className={styles.brand} onClick={() => navigate("首页")} aria-label="BeTrend · 行势 首页">
+          <TrendingUp size={26} strokeWidth={2.5} />BeTrend · 行势
         </button>
         <nav className={styles.nav} aria-label="首页导航">
           {["首页", "智能应用", "推演示例"].map(item => <button key={item} aria-current={active === item ? "location" : undefined}
@@ -85,8 +85,8 @@ export function TrafficPortal({ canResumeSession, light, onResumeSession, onOpen
 
     <main>
       <section className={styles.hero} aria-labelledby="portal-title">
-        <h1 id="portal-title">Traffic <span>Pi</span></h1>
-        <p>城市交通智能推演与决策平台</p>
+        <h1 id="portal-title">BeTrend <span>· 行势</span></h1>
+        <p>交通行为与环境动态智能推演平台</p>
         <form className={styles.composer} onSubmit={event => {
           event.preventDefault();
           if (question) onEnterTarget({ ...current.target, prefillPrompt: question });
@@ -115,7 +115,7 @@ export function TrafficPortal({ canResumeSession, light, onResumeSession, onOpen
           })}
         </div>
         <div className={styles.mapKey}>
-          渝中路网示意 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+          无锡锡山路网示意 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
         </div>
       </section>
 
@@ -150,7 +150,7 @@ export function TrafficPortal({ canResumeSession, light, onResumeSession, onOpen
           </div>
         </section>
         <footer className={styles.footer}>
-          <span>Traffic Pi</span>
+          <span>BeTrend · 行势</span>
           <button onClick={onOpenHistory}><History size={16} />历史会话</button>
           <button onClick={() => roadmap.current?.showModal()} aria-haspopup="dialog">研发路线<ArrowUpRight size={16} /></button>
         </footer>

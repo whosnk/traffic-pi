@@ -73,10 +73,10 @@
   justify-content: center;
   padding: 40px var(--gutter) 56px;
   min-height: clamp(386px, 48vh, 480px);
-  background: #0b171b url('/traffic-portal/yuzhong-night.webp') center / 100% 100% no-repeat;
+  background: #0b171b url('/traffic-portal/xishan-night.webp') center / 100% 100% no-repeat;
   border-bottom: 1px solid var(--line);
 }
-.portal[data-light="true"] .hero { background-color: #f5fafa; background-image: url('/traffic-portal/yuzhong-day.webp'); }
+.portal[data-light="true"] .hero { background-color: #f5fafa; background-image: url('/traffic-portal/xishan-day.webp'); }
 .hero h1 { font: 700 64px/1.1 'Segoe UI', Arial, sans-serif; }
 .hero h1 span { color: var(--accent); }
 .hero > p { margin-top: 9px; color: var(--muted); font-size: 18px; line-height: 1.5; }

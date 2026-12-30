@@ -760,3 +760,261 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Modes Comparison Card */
+.modesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 9px;
+}
+
+.modeCard {
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.modeCardRecommended {
+  border-color: color-mix(in srgb, #10b981 55%, var(--border));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #10b981 7%, var(--bg)) 0%,
+    var(--bg) 100%
+  );
+}
+
+.modeTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.modeName {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.modeBadge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+  white-space: nowrap;
+}
+
+.modeBadgeRec {
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+}
+
+.modeTimeRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.modeP50 {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.modeP85 {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.modeRelBar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.modeRelFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #2563eb);
+}
+
+.modeMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Departure Window Slots Strip */
+.slotStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 6px;
+}
+
+.slotCell {
+  padding: 7px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.slotCellCritical {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.slotCellLate {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.05);
+}
+
+.slotClock {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.slotProb {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Population Profile Flexibility Bar & Patterns */
+.flexBarTrack {
+  display: flex;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-panel);
+  gap: 2px;
+}
+
+.flexSegRigid {
+  background: #ef4444;
+}
+
+.flexSegModerate {
+  background: #f59e0b;
+}
+
+.flexSegHigh {
+  background: #10b981;
+}
+
+.flexLegendGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 8px;
+}
+
+.flexCard {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.patternList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.patternRow {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.patternTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.patternName {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.patternStats {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sequence Optimizer Comparison */
+.seqCompareGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.seqBox {
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.seqBoxOpt {
+  border-color: color-mix(in srgb, #2563eb 52%, var(--border));
+  background: color-mix(in srgb, #2563eb 5%, var(--bg));
+}
+
+.seqChainFlow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.seqStopChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.seqArrow {
+  font-size: 11px;
+  color: var(--text-dim);
+}

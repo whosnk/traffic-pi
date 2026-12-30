@@ -10,7 +10,7 @@ import type {
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
-  createActivityChainMapStyle,
+  getActivityChainMapStyleUrl,
   type ActivityChainBasemap,
 } from "@/lib/activity-chain-map-style";
 import styles from "./SpatialSelectionModal.module.css";
@@ -30,25 +30,25 @@ interface Props {
 }
 
 const STORAGE_KEY = "pi-spatial-selections-v1";
-const DEFAULT_CENTER: [number, number] = [106.565, 29.556];
+const DEFAULT_CENTER: [number, number] = [120.408, 31.590];
 
 const PRESET_ZONES: { name: string; polygon: [number, number][] }[] = [
   {
-    name: "渝中半岛核心片区",
+    name: "锡山经开区-东亭核心片区",
     polygon: [
-      [106.548, 29.566],
-      [106.582, 29.566],
-      [106.582, 29.546],
-      [106.548, 29.546],
+      [120.355, 31.596],
+      [120.408, 31.596],
+      [120.408, 31.572],
+      [120.355, 31.572],
     ],
   },
   {
-    name: "解放碑-朝天门商圈",
+    name: "锡东新城-无锡东站商务区",
     polygon: [
-      [106.568, 29.563],
-      [106.587, 29.563],
-      [106.587, 29.551],
-      [106.568, 29.551],
+      [120.422, 31.604],
+      [120.468, 31.604],
+      [120.468, 31.582],
+      [120.422, 31.582],
     ],
   },
 ];
@@ -100,7 +100,7 @@ function saveRecentSelection(entry: SavedSelection): SavedSelection[] {
 
 export function SpatialSelectionModal({ open, onClose, onInsert }: Props) {
   const [mode, setMode] = useState<SelectionMode>("point");
-  const [basemap, setBasemap] = useState<ActivityChainBasemap>("amap");
+  const [basemap, setBasemap] = useState<ActivityChainBasemap>("liberty");
   const [label, setLabel] = useState("选中地点");
   const [point, setPoint] = useState<[number, number] | null>(null);
   const [polygon, setPolygon] = useState<[number, number][]>([]);
@@ -141,7 +141,7 @@ export function SpatialSelectionModal({ open, onClose, onInsert }: Props) {
       const isDark = document.documentElement.classList.contains("dark");
       const map = new maplibre.Map({
         container: mapContainerRef.current,
-        style: createActivityChainMapStyle(isDark, basemap),
+        style: getActivityChainMapStyleUrl(isDark, basemap),
         center: DEFAULT_CENTER,
         zoom: 12.8,
         attributionControl: false,
@@ -347,10 +347,14 @@ export function SpatialSelectionModal({ open, onClose, onInsert }: Props) {
             <button
               type="button"
               className={styles.smallBtn}
-              onClick={() => setBasemap((prev) => (prev === "amap" ? "osm" : "amap"))}
-              title="切换底图源（高德中文 / OpenStreetMap）"
+              onClick={() =>
+                setBasemap((prev) =>
+                  prev === "liberty" ? "positron" : prev === "positron" ? "dark" : "liberty",
+                )
+              }
+              title="切换矢量底图风格（标准彩绘 / 浅灰极简 / 暗夜大屏）"
             >
-              {basemap === "amap" ? "高德底图" : "OSM 底图"}
+              {basemap === "liberty" ? "标准彩绘" : basemap === "positron" ? "浅灰极简" : "暗夜大屏"}
             </button>
             <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="关闭">
               ×
@@ -379,7 +383,7 @@ export function SpatialSelectionModal({ open, onClose, onInsert }: Props) {
                 className={styles.input}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder={mode === "point" ? "如：公司 / 取件点 / 医院" : "如：渝中半岛核心片区"}
+                placeholder={mode === "point" ? "如：东亭 / 荟聚中心 / 无锡东站" : "如：锡山经开区-东亭核心片区"}
               />
             </div>
 
